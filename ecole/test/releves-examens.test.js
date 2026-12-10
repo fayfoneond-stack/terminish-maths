@@ -191,14 +191,20 @@ test('Examen blanc : relevé de classe et relevé fusionné portent le vrai visa
     assert.match(f.data.subarray(0, 8).toString(), /^%PDF-1\./);
     assert.match(f.data.toString('latin1'), /\/Subtype \/Image/, 'photo réellement intégrée au PDF');
     const pages = await pagesPDF(f.data);
-    assert.match(pages[0], /RELEVÉ FUSIONNÉ.*EXAMEN BLANC/);
+    assert.match(pages[0], /RELEVÉ DE RÉSULTATS.*BEPC BLANC TEST/);
+    assert.match(pages[0], /Classes réunies : 3ème A.*3ème B/);
+    assert.match(pages[0], /RANG.*MATRICULE.*NOM.*CLASSE.*MATH/);
     assert.match(pages[0], /1\s+B01\s+AKAKPO Test\s+3ème B\s+16,00/);
     assert.match(pages[0], /2\s+A01\s+ADJOVI Test\s+3ème A\s+14,00/);
+    assert.match(f.data.toString('latin1'), /\/MediaBox \[0 0 841\.89 595\.28\]/,
+      'le relevé fusionné reprend le paysage A4 du relevé de classe');
+    assert.doesNotMatch(pages.join(' '), /Répartition des moyennes|Meilleure et plus faible note/,
+      'un relevé d’examen fusionné reste un tableau propre, sans pages d’analyses ajoutées');
     assert.match(pages.join(' '), /AKAKPO Test/);
     assert.match(pages.join(' '), /ADJOVI Test/);
     assert.match(pages.join(' '), /DOSSEH Test/); // non classé visible
     assert.doesNotMatch(pages.join(' '), /HORS-NIVEAU|Examen privé|Mme Chef B/);
-    assert.match(pages.at(-1), /Visa de la direction/);
+    assert.match(pages.at(-1), /Le Chef d'Établissement/);
     assert.match(pages.at(-1), /Mme Chef A/);
     assert.doesNotMatch(pages.at(-1), /Photo de signature introuvable/);
     assert.match(pages[0], /3ème A.*3ème B/);

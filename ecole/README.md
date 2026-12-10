@@ -525,9 +525,13 @@ réception et indésirables ; si besoin, consulter les journaux du site).
   *Examen blanc*. À côté de **🖨️ Relevé de la classe**, le bouton **⬇️ Relevé fusionné des classes (PDF)**
   réunit automatiquement les divisions accessibles du **même cycle et du même niveau** ; il faut au moins
   deux classes. Le lien **Choisir les classes** ouvre *Résultats* sur le même examen pour ajuster la
-  sélection et télécharger le même relevé. Le tableau A4 paysage contient le classement commun,
-  chaque élève, sa classe, ses notes par matière, ses points, sa moyenne et sa mention ; le bilan et le
-  visa avec la **photo de signature du chef** figurent à la fin du PDF. Le relevé de la classe porte
+  sélection et télécharger le même relevé. Son rendu A4 paysage reprend celui du relevé de classe :
+  en-tête de l'établissement, examen et dates, tableau compact à lignes alternées, rang global,
+  matricule, nom, **classe d'origine**, notes par matière, coefficients, total des points, moyenne et
+  mention. La moyenne et le taux de réussite des classes réunies figurent sous le tableau ; la **photo
+  de signature du chef** ou un emplacement pour signer est au bas de la dernière page. Les élèves sans
+  moyenne restent visibles après les élèves classés. Au-delà de huit matières, les élèves sont repris
+  dans des groupes de colonnes et le visa reste sur la toute dernière page. Le relevé de la classe porte
   également cette signature en bas de son impression. Ces opérations ne modifient aucune note.
 - **PDF de proclamation** : après fusion, bouton **⬇️ PDF : tableau des matières** (personnel), ou,
   si la direction utilise les **compositions seules**, bouton **🏆 PDF de proclamation (examen blanc)**.

@@ -41,8 +41,362 @@ function signatureData(chemin) {
   return image.length <= 4 * 1024 * 1024 && mimeImage(image) === m[1] ? image : null;
 }
 
+/**
+ * Le relevé d'examen blanc fusionné reprend le format officiel du relevé de
+ * classe imprimable : même en-tête, même tableau compact A4 paysage, mêmes
+ * couleurs et visa au bas de la dernière page. La colonne « Classe » permet
+ * d'identifier chaque élève dans le classement commun.
+ */
+function genererReleveExamenFusion(fusion, { chef = null } = {}) {
+  return new Promise((resolve, reject) => {
+    try {
+      const etab = fusion.etablissement || {};
+      const examen = fusion.examen || {};
+      const matieres = fusion.matieres || [];
+      const classes = fusion.classes || [];
+      const libelleClasses = classes.map(c => texte(c.nom)).filter(Boolean).join(' · ') || '—';
+      const annee = texte(examen.annee_scolaire || etab.annee_scolaire) || '—';
+      const effectif = Number(fusion.stats?.effectif_total ?? fusion.resultats?.length ?? 0);
+      const moyenne = fusion.stats?.moyenne;
+      const taux = fusion.stats?.taux_reussite;
+      const dateLisible = valeur => {
+        if (!valeur) return '';
+        const d = new Date(valeur);
+        return Number.isNaN(d.getTime()) ? texte(valeur)
+          : d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+      };
+      const format = v => v == null || !Number.isFinite(Number(v))
+        ? '—' : Number(v).toFixed(2).replace('.', ',');
+      const pourcentage = v => v == null || !Number.isFinite(Number(v))
+        ? '—' : `${Number(v).toFixed(2).replace('.', ',')} % >= 10`;
+      const titre = `RELEVÉ DE RÉSULTATS — ${texte(examen.nom) || 'EXAMEN BLANC'}`;
+      const debut = dateLisible(examen.date_debut), fin = dateLisible(examen.date_fin);
+      const periode = debut ? `Épreuves du ${debut}${fin && fin !== debut ? ` au ${fin}` : ''}` : '';
+      const etat = examen.statut === 'termine' ? 'Résultats définitifs' : 'Résultats provisoires';
+      const sousTitre = [periode, etat].filter(Boolean).join(' · ');
+
+      const idsClasses = new Set((fusion.classement || []).map(r => r.eleve?.id));
+      const nonClasses = (fusion.resultats || []).filter(r => !idsClasses.has(r.eleve?.id))
+        .sort((a, b) => texte(a.classe_nom).localeCompare(texte(b.classe_nom), 'fr')
+          || nom(a.eleve).localeCompare(nom(b.eleve), 'fr'));
+      const eleves = [...(fusion.classement || []), ...nonClasses];
+
+      // Les codes sont uniques, y compris lorsque plusieurs classes ont donné
+      // le même code à des matières différentes.
+      const codesUtilises = new Set();
+      const codes = matieres.map((m, i) => {
+        let code = texte(m.code).toUpperCase().slice(0, 7) || `M${i + 1}`;
+        if (codesUtilises.has(code)) {
+          const base = `M${i + 1}`;
+          code = base;
+          let suffixe = 2;
+          while (codesUtilises.has(code)) code = `${base}-${suffixe++}`;
+        }
+        codesUtilises.add(code);
+        return code;
+      });
+      const groupes = [];
+      if (!matieres.length) groupes.push({ debut: 0, matieres: [] });
+      else for (let i = 0; i < matieres.length; i += 8)
+        groupes.push({ debut: i, matieres: matieres.slice(i, i + 8) });
+
+      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', autoFirstPage: false,
+        bufferPages: false, margin: 0,
+        info: { Title: `${titre} — ${texte(etab.nom)}`, Author: texte(etab.nom) || 'Terminish École',
+          Subject: `Relevé commun des classes ${libelleClasses} — ${texte(examen.nom)}`,
+          Keywords: 'relevé, examen blanc, classes réunies, classement' } });
+      const morceaux = [];
+      doc.on('data', part => morceaux.push(part));
+      doc.on('end', () => resolve(Buffer.concat(morceaux)));
+      doc.on('error', reject);
+
+      // Dimensions A4 paysage en points PDFKit (largeur × hauteur).
+      const L = 22, W = 841.89 - 44, R = L + W;
+      const HAUTEUR_PAGE = 595.28;
+      const VERT = '#0b6b4a', FONCE = '#0b3d2e', ENCRE = '#10241c';
+      const GRIS = '#728078', LIGNE = '#cbd9d2', PALE = '#f7faf8', ROUGE = '#b42318';
+      const ROW_H = 12.6, HEAD_H = 23, TOTAL_H = 16;
+      const PREMIER_HAUT = 110, GROUPE_HAUT = 40, SUITE_HAUT = 22;
+      const BAS_NORMAL = HAUTEUR_PAGE - 28;
+      const Y_SIGNATURE = HAUTEUR_PAGE - 85;
+      const BAS_FINAL = Y_SIGNATURE - 8;
+      const capacite = (bas, haut, extra = 0) => Math.max(1,
+        Math.floor((bas - haut - HEAD_H - extra) / ROW_H));
+
+      function planifierPages(indexGroupe, dernierGroupe) {
+        const hautInitial = indexGroupe === 0 ? PREMIER_HAUT : GROUPE_HAUT;
+        const premiereNormale = capacite(BAS_NORMAL, hautInitial);
+        const suiteNormale = capacite(BAS_NORMAL, SUITE_HAUT);
+        if (!dernierGroupe) {
+          const plans = [];
+          let index = 0, premiere = true;
+          if (!eleves.length) return [{ debut: 0, fin: 0, haut: hautInitial }];
+          while (index < eleves.length) {
+            const haut = premiere ? hautInitial : SUITE_HAUT;
+            const limite = premiere ? premiereNormale : suiteNormale;
+            const fin = Math.min(eleves.length, index + limite);
+            plans.push({ debut: index, fin, haut });
+            index = fin;
+            premiere = false;
+          }
+          return plans;
+        }
+
+        const premiereFinale = capacite(BAS_FINAL, hautInitial, TOTAL_H);
+        const suiteFinale = capacite(BAS_FINAL, SUITE_HAUT, TOTAL_H);
+        if (!eleves.length) return [{ debut: 0, fin: 0, haut: hautInitial }];
+        if (eleves.length <= premiereFinale)
+          return [{ debut: 0, fin: eleves.length, haut: hautInitial }];
+
+        let capacites;
+        for (let nombre = 2; nombre < 100; nombre++) {
+          capacites = [premiereNormale,
+            ...Array(Math.max(0, nombre - 2)).fill(suiteNormale), suiteFinale];
+          if (capacites.reduce((a, b) => a + b, 0) >= eleves.length) break;
+        }
+        const tailles = [];
+        let restant = eleves.length;
+        for (let i = 0; i < capacites.length; i++) {
+          const pagesRestantes = capacites.length - i;
+          const capaciteReste = capacites.slice(i + 1).reduce((a, b) => a + b, 0);
+          const min = Math.max(1, restant - capaciteReste);
+          const max = Math.min(capacites[i], restant - (pagesRestantes - 1));
+          const taille = Math.max(min, Math.min(max, Math.ceil(restant / pagesRestantes)));
+          tailles.push(taille);
+          restant -= taille;
+        }
+        let index = 0;
+        return tailles.map((taille, i) => {
+          const debut = index;
+          index += taille;
+          const haut = i === 0 ? hautInitial : SUITE_HAUT;
+          return { debut, fin: index, haut };
+        });
+      }
+
+      function colonnesPour(selection) {
+        const fixes = [30, 58, 43, 58, 70, 52, 66];
+        const nomBase = 132;
+        const sommeFixes = fixes.reduce((a, b) => a + b, 0);
+        const libre = Math.max(0, W - sommeFixes - nomBase);
+        const largeurMatiere = selection.length
+          ? Math.min(40, libre / selection.length) : 0;
+        const largeurNom = W - sommeFixes - selection.length * largeurMatiere;
+        return [fixes[0], fixes[1], largeurNom, fixes[2],
+          ...selection.map(() => largeurMatiere), ...fixes.slice(3)];
+      }
+
+      function dessinerEnteteTable(selection, debutGroupe, colonnes, x0, y0) {
+        const entetes = ['RANG', 'MATRICULE', 'NOM & PRÉNOM(S)', 'CLASSE',
+          ...selection.map((_, i) => codes[debutGroupe + i]),
+          'TOTAL COEF.', 'TOTAL POINTS', 'MOYENNE', 'MENTION'];
+        let x = x0;
+        doc.save();
+        doc.rect(x0, y0, W, HEAD_H).fill('#ffffff');
+        doc.moveTo(x0, y0).lineTo(x0 + W, y0).lineWidth(0.75).strokeColor(VERT).stroke();
+        for (let i = 0; i < entetes.length; i++) {
+          const largeur = colonnes[i];
+          doc.font('Helvetica-Bold').fontSize(i >= 4 && i < 4 + selection.length ? 6.0 : 5.6)
+            .fillColor(GRIS);
+          if (i >= 4 && i < 4 + selection.length) {
+            const matiere = selection[i - 4];
+            doc.text(entetes[i], x + 2, y0 + 3, { width: largeur - 4, height: 8,
+              align: 'center', ellipsis: true, lineBreak: false });
+            const coefs = matiere.coefficients || [];
+            if (coefs.length) doc.font('Helvetica').fontSize(5.3).fillColor(GRIS)
+              .text(`×${coefs.join('/')}`, x + 2, y0 + 13, { width: largeur - 4, height: 7,
+                align: 'center', ellipsis: true, lineBreak: false });
+          } else {
+            doc.text(entetes[i], x + 2, y0 + 7, { width: largeur - 4, height: 9,
+              align: i === 2 ? 'left' : 'center', ellipsis: true, lineBreak: false });
+          }
+          doc.moveTo(x, y0).lineTo(x, y0 + HEAD_H).lineWidth(0.35).strokeColor(LIGNE).stroke();
+          x += largeur;
+        }
+        doc.moveTo(x, y0).lineTo(x, y0 + HEAD_H).lineWidth(0.35).strokeColor(LIGNE).stroke();
+        doc.moveTo(x0, y0 + HEAD_H).lineTo(x0 + W, y0 + HEAD_H)
+          .lineWidth(0.75).strokeColor(VERT).stroke();
+        doc.restore();
+      }
+
+      function dessinerLigne(r, selection, colonnes, x0, y, indexGlobal) {
+        const cellulesNotes = notesEleveParMatiere(r, selection);
+        const estClasse = r.moyenne != null;
+        const cellules = [
+          r.rang ?? '—', r.eleve?.matricule || '—', nom(r.eleve), texte(r.classe_nom) || '—',
+          ...cellulesNotes.map(format), estClasse ? format(r.total_coef) : '—',
+          estClasse ? format(r.total_points) : '—', format(r.moyenne), r.mention || '—'
+        ].map(texte);
+        if (indexGlobal % 2 === 1) doc.rect(x0, y, W, ROW_H).fill(PALE);
+        else doc.rect(x0, y, W, ROW_H).fill('#ffffff');
+        doc.moveTo(x0, y + ROW_H).lineTo(x0 + W, y + ROW_H)
+          .lineWidth(0.35).strokeColor(LIGNE).stroke();
+        let x = x0;
+        cellules.forEach((valeur, i) => {
+          const largeur = colonnes[i];
+          doc.moveTo(x, y).lineTo(x, y + ROW_H).lineWidth(0.3).strokeColor(LIGNE).stroke();
+          const estNote = i >= 4 && i < 4 + selection.length;
+          const valeurNote = estNote ? cellulesNotes[i - 4] : null;
+          const font = i === 0 || i === 2 ? 'Helvetica-Bold' : 'Helvetica';
+          let taille = i === 2 ? 6.3 : 6.0;
+          doc.font(font).fontSize(taille);
+          while (taille > 5.2 && doc.widthOfString(valeur) > largeur - 6) {
+            taille -= 0.2;
+            doc.fontSize(taille);
+          }
+          const couleur = estNote && valeurNote != null
+            ? (Number(valeurNote) < 10 ? ROUGE : VERT)
+            : i === 0 || i === 2 || i >= 4 + selection.length ? FONCE : ENCRE;
+          doc.font(font).fontSize(taille).fillColor(couleur)
+            .text(valeur, x + 3, y + 2.5, { width: largeur - 6, height: ROW_H - 3,
+              align: i === 2 ? 'left' : 'center', ellipsis: true, lineBreak: false });
+          x += largeur;
+        });
+        doc.moveTo(x, y).lineTo(x, y + ROW_H).lineWidth(0.3).strokeColor(LIGNE).stroke();
+      }
+
+      function dessinerMoyennes(colonnes, x0, y) {
+        const hauteurs = colonnes.slice(0, -2).reduce((a, b) => a + b, 0);
+        const largeurMoyenne = colonnes.at(-2), largeurMention = colonnes.at(-1);
+        doc.rect(x0, y, W, TOTAL_H).fill('#ffffff');
+        doc.moveTo(x0, y).lineTo(x0 + W, y).lineWidth(0.65).strokeColor(VERT).stroke();
+        doc.moveTo(x0, y + TOTAL_H).lineTo(x0 + W, y + TOTAL_H)
+          .lineWidth(0.8).strokeColor(VERT).stroke();
+        doc.moveTo(x0 + hauteurs, y).lineTo(x0 + hauteurs, y + TOTAL_H)
+          .lineWidth(0.45).strokeColor(LIGNE).stroke();
+        doc.moveTo(x0 + hauteurs + largeurMoyenne, y)
+          .lineTo(x0 + hauteurs + largeurMoyenne, y + TOTAL_H).lineWidth(0.45).strokeColor(LIGNE).stroke();
+        doc.font('Helvetica').fontSize(6.1).fillColor(GRIS)
+          .text('MOYENNE DES CLASSES RÉUNIES', x0 + 4, y + 5, { width: hauteurs - 8,
+            height: 8, align: 'right', ellipsis: true, lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(6.3).fillColor(FONCE)
+          .text(format(moyenne), x0 + hauteurs + 2, y + 4, { width: largeurMoyenne - 4,
+            height: 9, align: 'center' });
+        doc.font('Helvetica').fontSize(5.8).fillColor(GRIS)
+          .text(pourcentage(taux), x0 + hauteurs + largeurMoyenne + 2, y + 4,
+            { width: largeurMention - 4, height: 9, align: 'center', ellipsis: true });
+      }
+
+      function dessinerMasthead() {
+        const logo = logoData(etab.logo);
+        let logoOk = false;
+        if (logo) {
+          try { doc.image(logo, L, 17, { fit: [38, 30] }); logoOk = true; }
+          catch { /* Le logo n'est pas un PNG/JPEG exploitable. */ }
+        }
+        if (!logoOk) {
+          doc.circle(L + 18, 32, 15).lineWidth(1.1).strokeColor(VERT).stroke();
+          doc.font('Helvetica-Bold').fontSize(13).fillColor(VERT)
+            .text((texte(etab.nom) || 'É').charAt(0).toUpperCase(), L + 4, 24,
+              { width: 28, height: 17, align: 'center' });
+        }
+        const xNom = L + 48, metaX = R - 232, metaW = 232;
+        doc.font('Helvetica-Bold').fontSize(10.5).fillColor(FONCE)
+          .text((texte(etab.nom) || 'ÉTABLISSEMENT').toLocaleUpperCase('fr-FR'),
+            xNom, 22, { width: metaX - xNom - 10, height: 15, ellipsis: true, lineBreak: false });
+        const meta = [texte(etab.ville), etab.telephone ? `Tél. ${texte(etab.telephone)}` : '', `Année ${annee}`]
+          .filter(Boolean).join(' · ');
+        doc.font('Helvetica').fontSize(6.5).fillColor(GRIS)
+          .text(meta, xNom, 39, { width: metaX - xNom - 10, height: 10, ellipsis: true, lineBreak: false });
+        doc.font('Helvetica').fontSize(6.2).fillColor(GRIS)
+          .text(`Classes réunies : ${libelleClasses}`, metaX, 16, { width: metaW, height: 18,
+            align: 'right', ellipsis: true });
+        doc.text(`Effectif : ${effectif}`, metaX, 37, { width: metaW, height: 9, align: 'right' });
+        doc.text(`Moyenne générale : ${format(moyenne)}`, metaX, 48,
+          { width: metaW, height: 9, align: 'right' });
+        doc.moveTo(L, 65).lineTo(R, 65).lineWidth(1.3).strokeColor(VERT).stroke();
+
+        doc.font('Helvetica-Bold').fontSize(9.2).fillColor('#a1aaa5')
+          .text(titre.toLocaleUpperCase('fr-FR'), L, 76, { width: W, height: 12,
+            align: 'center', ellipsis: true, lineBreak: false });
+        doc.font('Helvetica').fontSize(6.5).fillColor(ENCRE)
+          .text(sousTitre, L, 92, { width: W, height: 9, align: 'center', ellipsis: true });
+        doc.moveTo(L, 105).lineTo(R, 105).lineWidth(0.45).strokeColor(LIGNE).stroke();
+      }
+
+      function dessinerSignatureEtPied(numPage, nbPages) {
+        doc.moveTo(L, HAUTEUR_PAGE - 18).lineTo(R, HAUTEUR_PAGE - 18)
+          .lineWidth(0.45).strokeColor(LIGNE).stroke();
+        doc.font('Helvetica').fontSize(5.3).fillColor(GRIS)
+          .text(`Relevé généré le ${dateLisible(new Date())} · ${texte(etab.nom)}`,
+            L, HAUTEUR_PAGE - 14, { width: W * 0.55, height: 7, lineBreak: false });
+        doc.text(`Page ${numPage} / ${nbPages} · Terminish École — Plateforme de gestion scolaire`,
+          L + W * 0.48, HAUTEUR_PAGE - 14, { width: W * 0.52, height: 7,
+            align: 'right', ellipsis: true, lineBreak: false });
+
+        if (numPage !== nbPages) return;
+        const y = Y_SIGNATURE, xChef = R - 227, wChef = 227;
+        doc.font('Helvetica').fontSize(6.4).fillColor(GRIS)
+          .text(`Fait à ${texte(etab.ville) || '________________'}, le ${dateLisible(new Date())}`,
+            L, y + 12, { width: 270, height: 9, lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(8.2).fillColor(FONCE)
+          .text(texte(chef?.titre || etab.chef_titre) || "Le Chef d'Établissement",
+            xChef, y, { width: wChef, height: 11, align: 'center', ellipsis: true });
+        let photoOk = false;
+        const image = signatureData(chef?.signature);
+        if (image) {
+          try {
+            doc.image(image, xChef + 43, y + 11, { fit: [141, 27], align: 'center', valign: 'center' });
+            photoOk = true;
+          } catch { /* Garder l'espace de signature manuscrite. */ }
+        }
+        if (!photoOk) {
+          const indisponible = chef?.signature_indisponible || chef?.signature;
+          doc.font('Helvetica').fontSize(5.6).fillColor(indisponible ? '#9a5610' : GRIS)
+            .text(indisponible ? 'Photo de signature introuvable — réimportez-la.'
+              : 'Signature du chef à apposer manuellement.',
+              xChef + 3, y + 16, { width: wChef - 6, height: 8, align: 'center', ellipsis: true });
+        }
+        doc.moveTo(xChef + 28, y + 40).lineTo(R - 8, y + 40)
+          .lineWidth(0.55).strokeColor(LIGNE).stroke();
+        doc.font('Helvetica-Bold').fontSize(6.5).fillColor(ENCRE)
+          .text(texte(chef?.nom || etab.chef_nom) || '____________________',
+            xChef, y + 42, { width: wChef, height: 8, align: 'center', ellipsis: true });
+      }
+
+      const plans = [];
+      groupes.forEach((g, index) => {
+        const dernier = index === groupes.length - 1;
+        const pages = planifierPages(index, dernier);
+        pages.forEach((p, i) => plans.push({ ...p, indexGroupe: index,
+          debutGroupe: g.debut, matieres: g.matieres, premiereGroupe: i === 0,
+          derniere: dernier && i === pages.length - 1 }));
+      });
+
+      plans.forEach((p, indexPage) => {
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 0 });
+        const colonnes = colonnesPour(p.matieres);
+        let y;
+        if (indexPage === 0) {
+          dessinerMasthead();
+          y = PREMIER_HAUT;
+        } else if (p.premiereGroupe) {
+          doc.font('Helvetica-Bold').fontSize(7).fillColor(FONCE)
+            .text(`${titre} · Matières ${p.debutGroupe + 1} à ${p.debutGroupe + p.matieres.length} sur ${matieres.length}`,
+              L, 22, { width: W, height: 10, ellipsis: true, lineBreak: false });
+          y = GROUPE_HAUT;
+        } else y = SUITE_HAUT;
+
+        dessinerEnteteTable(p.matieres, p.debutGroupe, colonnes, L, y);
+        y += HEAD_H;
+        for (let i = p.debut; i < p.fin; i++) {
+          dessinerLigne(eleves[i], p.matieres, colonnes, L, y, i);
+          y += ROW_H;
+        }
+        if (p.derniere) {
+          dessinerMoyennes(colonnes, L, y);
+          y += TOTAL_H;
+        }
+        dessinerSignatureEtPied(indexPage + 1, plans.length);
+      });
+      doc.end();
+    } catch (err) { reject(err); }
+  });
+}
+
 /** @param {object} fusion Résultat de computeFusion, déjà filtré par école et affectation. */
 function genererFusionPDF(fusion, { proclamation = false, chef = null } = {}) {
+  if (fusion.examen && !proclamation) return genererReleveExamenFusion(fusion, { chef });
   return new Promise((resolve, reject) => {
     try {
       const etab = fusion.etablissement;

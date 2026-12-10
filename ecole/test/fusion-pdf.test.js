@@ -100,6 +100,17 @@ function textePDF(pdf) {
   return resultat;
 }
 
+async function pagesPDF(pdf) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const document = await getDocument({ data: new Uint8Array(pdf), useSystemFonts: true }).promise;
+  try {
+    return await Promise.all(Array.from({ length: document.numPages }, async (_, i) => {
+      const page = await document.getPage(i + 1);
+      return (await page.getTextContent()).items.map(x => x.str).join(' ');
+    }));
+  } finally { await document.destroy(); }
+}
+
 test('PDF fusionné : MATH, SVT, moyenne et rang sur la même ligne, comme le relevé d’examen', async () => {
   const db = jeuEssai();
   try {
@@ -123,6 +134,27 @@ test('PDF fusionné : MATH, SVT, moyenne et rang sur la même ligne, comme le re
     assert.ok(nbPaysages(pdfExamen) >= 1, 'L’examen programmé utilise le même tableau');
     const texteExamen = textePDF(pdfExamen);
     assert.match(texteExamen, /1\nC01\nDOSSEH Kofi\n6ème C\n17,00\n1,00\n17,00\n17,00/);
+
+    // Format du relevé de classe repris pour le PDF fusionné : 66 élèves sur
+    // deux pages A4 paysage, classe d'origine affichée et chef sur la dernière.
+    const sourceExamen = examen.classement[0];
+    const classementsLongs = Array.from({ length: 66 }, (_, i) => ({
+      ...sourceExamen, rang: i + 1,
+      eleve: { ...sourceExamen.eleve, id: 1000 + i,
+        matricule: `2026${String(i + 1).padStart(4, '0')}`, nom: `ELEVE ${i + 1}`, prenom: 'Fusion' },
+      classe_nom: i % 2 ? '6ème A' : '6ème B'
+    }));
+    examen.classement = classementsLongs;
+    examen.resultats = classementsLongs;
+    examen.stats.effectif_total = classementsLongs.length;
+    const releveLong = await genererFusionPDF(examen);
+    assert.equal(nbPaysages(releveLong), 2, '66 élèves tiennent sur deux pages paysage propres');
+    const pagesLongues = await pagesPDF(releveLong);
+    assert.equal(pagesLongues.length, 2);
+    assert.match(pagesLongues[0], /Classes réunies/);
+    assert.match(pagesLongues[0], /CLASSE/);
+    assert.match(pagesLongues[1], /ELEVE 66 Fusion/);
+    assert.match(pagesLongues[1], /Le chef|Le Chef/);
 
     // L'année imprimée doit provenir de la période archivée, pas de l'année
     // courante de l'établissement, qui aura changé après le passage.
