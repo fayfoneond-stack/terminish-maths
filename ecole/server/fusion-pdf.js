@@ -5,6 +5,7 @@
  * sans réseau, sans logiciel à installer et sans modifier les notes.
  */
 const PDFDocument = require('pdfkit');
+const { mimeImage } = require('./signatures-bulletin');
 
 const VERT = '#0b6b4a';
 const FONCE = '#0b3d2e';
@@ -32,14 +33,22 @@ function logoData(logo) {
   return m ? Buffer.from(m[2], 'base64') : null;
 }
 
+function signatureData(chemin) {
+  if (typeof chemin !== 'string' || chemin.length > 6_000_000) return null;
+  const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(chemin);
+  if (!m) return null;
+  const image = Buffer.from(m[2], 'base64');
+  return image.length <= 4 * 1024 * 1024 && mimeImage(image) === m[1] ? image : null;
+}
+
 /** @param {object} fusion Résultat de computeFusion, déjà filtré par école et affectation. */
-function genererFusionPDF(fusion, { proclamation = false } = {}) {
+function genererFusionPDF(fusion, { proclamation = false, chef = null } = {}) {
   return new Promise((resolve, reject) => {
     try {
       const etab = fusion.etablissement;
       const compo = fusion.stats.mode === 'composition' && !!fusion.periode;
       const titre = proclamation ? 'PROCLAMATION — EXAMEN BLANC'
-        : fusion.examen ? 'RÉSULTATS — EXAMEN BLANC PROGRAMMÉ'
+        : fusion.examen ? 'RELEVÉ FUSIONNÉ — EXAMEN BLANC'
           : compo ? 'RÉSULTATS DES COMPOSITIONS' : 'RÉSULTATS FUSIONNÉS';
       const source = proclamation
         ? `Examen blanc proclamé à partir des compositions de ${texte(fusion.periode.libelle)}. Ce document n'utilise pas les épreuves d'un examen programmé.`
@@ -374,16 +383,37 @@ function genererFusionPDF(fusion, { proclamation = false } = {}) {
         repartition(`Notes sur 20 — ${m.nom}`, m.repartition,
           `${m.notees} note(s) calculée(s), ${m.non_notes} élève(s) non noté(s). Arrondies à l'entier le plus proche.`));
 
+      // Réserver tout le visa sur la dernière page, jamais un titre orphelin
+      // ni une photo coupée par le pied de page. La signature n'est apposée
+      // que si la photo du chef imprimé a réellement été retrouvée.
+      place(175);
       section('Visa de la direction');
       paragraphe(`Fait à ${texte(etab.ville) || '________________'}, le ${dateFr()}`, { couleur: GRIS });
-      place(64);
+      const hautVisa = y, xVisa = L + 274, largeurVisa = 230;
       doc.font('Helvetica-Bold').fontSize(10).fillColor(FONCE)
-        .text(texte(etab.chef_titre) || "Le Chef d'Établissement", L + 274, y, { width: 230, align: 'center' });
-      y += 37;
-      doc.moveTo(L + 304, y).lineTo(R - 30, y).lineWidth(0.8).strokeColor(BORD).stroke();
-      y += 4;
+        .text(texte(chef?.titre || etab.chef_titre) || "Le Chef d'Établissement",
+          xVisa, hautVisa, { width: largeurVisa, height: 19, align: 'center', ellipsis: true });
+      let photoOk = false;
+      const image = signatureData(chef?.signature);
+      if (image) {
+        try {
+          doc.image(image, xVisa + 37, hautVisa + 22, { fit: [156, 48], align: 'center', valign: 'center' });
+          photoOk = true;
+        } catch { /* Image endommagée : laisser la place de signer à la main. */ }
+      }
+      if (!photoOk && (fusion.examen || proclamation)) {
+        doc.font('Helvetica').fontSize(8).fillColor(chef?.signature_indisponible || chef?.signature ? '#9a5610' : GRIS)
+          .text(chef?.signature_indisponible || chef?.signature
+            ? 'Photo de signature introuvable : réimportez-la avant de signer le relevé.'
+            : 'Signature du chef à apposer manuellement.',
+          L, hautVisa + 41, { width: 255, height: 29 });
+      }
+      doc.moveTo(xVisa + 30, hautVisa + 76).lineTo(R - 30, hautVisa + 76)
+        .lineWidth(0.8).strokeColor(BORD).stroke();
       doc.font('Helvetica').fontSize(9).fillColor(GRIS)
-        .text(texte(etab.chef_nom) || 'Signature de la direction', L + 274, y, { width: 230, align: 'center' });
+        .text(texte(chef?.nom || etab.chef_nom) || 'Signature de la direction',
+          xVisa, hautVisa + 81, { width: largeurVisa, height: 24, align: 'center', ellipsis: true });
+      y = hautVisa + 107;
 
       // Ajouter les numéros de page seulement quand le total est connu.
       const pages = doc.bufferedPageRange();

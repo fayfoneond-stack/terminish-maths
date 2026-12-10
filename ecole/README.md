@@ -442,9 +442,11 @@ Les anciennes photos stockées sur un fournisseur distant sont incorporées si l
 encore lisible. Sinon le bulletin signale le nom concerné à l'écran et laisse une place pour signer
 à la main : il faut réimporter la photo dans *Enseignants → ✏️*.
 Le chef d'établissement importe la photo officielle depuis *Paramètres → Logo & signature* →
-*Enregistrer la signature du chef*. Si son nom change, l'ancienne photo n'est pas attribuée au nouveau
-chef ; elle reste enregistrée et une nouvelle photo peut être importée. Pour les écoles existantes,
-la signature d'un compte directeur actif n'est utilisée que si son nom correspond au nom affiché.
+*Enregistrer la signature du chef*. Cette même signature est apposée **à la fin des relevés de classe et
+fusionnés d'examens blancs**. Si son nom change, l'ancienne photo n'est pas attribuée au nouveau chef ;
+elle reste enregistrée et une nouvelle photo peut être importée. Pour les écoles existantes, la signature
+d'un compte directeur actif n'est utilisée que si son nom correspond au nom affiché. Si la photo manque,
+le relevé garde un emplacement pour signer à la main (un fichier introuvable est signalé).
 L'impression par le bouton attend que les images soient chargées et avertit si l'une manque.
 
 ### Identifiants des enseignants (récupération de mot de passe)
@@ -519,6 +521,14 @@ réception et indésirables ; si besoin, consulter les journaux du site).
   pour utiliser uniquement les notes de composition, ou choisissez dans **Source des résultats** un
   **examen blanc programmé** (ses épreuves et notes sont distinctes). La direction peut passer par
   **🎯 Programmer un examen blanc** pour créer une épreuve séparée.
+- **Relevé de fusion d'un examen blanc programmé** : dans *Bulletins*, choisissez une classe et la source
+  *Examen blanc*. À côté de **🖨️ Relevé de la classe**, le bouton **⬇️ Relevé fusionné des classes (PDF)**
+  réunit automatiquement les divisions accessibles du **même cycle et du même niveau** ; il faut au moins
+  deux classes. Le lien **Choisir les classes** ouvre *Résultats* sur le même examen pour ajuster la
+  sélection et télécharger le même relevé. Le tableau A4 paysage contient le classement commun,
+  chaque élève, sa classe, ses notes par matière, ses points, sa moyenne et sa mention ; le bilan et le
+  visa avec la **photo de signature du chef** figurent à la fin du PDF. Le relevé de la classe porte
+  également cette signature en bas de son impression. Ces opérations ne modifient aucune note.
 - **PDF de proclamation** : après fusion, bouton **⬇️ PDF : tableau des matières** (personnel), ou,
   si la direction utilise les **compositions seules**, bouton **🏆 PDF de proclamation (examen blanc)**.
   Ce dernier titre le document « Examen blanc » mais précise explicitement que les résultats viennent

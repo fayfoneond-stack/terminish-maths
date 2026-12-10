@@ -85,6 +85,24 @@ async function imagePourBulletin(signature) {
   } catch { return null; } // fichier supprimé / fournisseur indisponible
 }
 
+/** PDFKit ne lit pas WebP : convertir uniquement cette ancienne variante en PNG.
+ * En cas de fichier illisible, laisser une place pour signer à la main. */
+async function signaturePourPDF(chef) {
+  if (!chef?.signature?.startsWith('data:image/webp;base64,')) return chef;
+  try {
+    const { createCanvas, loadImage } = require('@napi-rs/canvas');
+    const image = await loadImage(Buffer.from(chef.signature.split(',')[1], 'base64'));
+    if (!image.width || !image.height || image.width > 2000 || image.height > 2000) throw new Error('Dimensions WebP invalides');
+    const toile = createCanvas(image.width, image.height);
+    toile.getContext('2d').drawImage(image, 0, 0);
+    const signature = encoderImage(toile.toBuffer('image/png'));
+    if (!signature) throw new Error('Signature convertie trop grande');
+    return { ...chef, signature };
+  } catch {
+    return { ...chef, signature: null, signature_indisponible: true };
+  }
+}
+
 /** Cache limité à une requête : la même photo sert à plusieurs matières/élèves. */
 async function preparerSignatures(bulletins) {
   const cache = new Map();
@@ -110,4 +128,4 @@ async function preparerSignatures(bulletins) {
   }));
 }
 
-module.exports = { imagePourBulletin, preparerSignatures, mimeImage, urlImageAutorisee };
+module.exports = { imagePourBulletin, preparerSignatures, signaturePourPDF, mimeImage, urlImageAutorisee };

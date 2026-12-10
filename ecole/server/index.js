@@ -8,9 +8,9 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 
 const { db, hashPassword, verifyPassword, createEtablissement, createUser, now, today, addDays } = require('./db');
-const { computeClasse, computeFusion, bulletinData } = require('./stats');
+const { computeClasse, computeFusion, bulletinData, chefPourEtablissement } = require('./stats');
 const stockage = require('./storage');
-const { preparerSignatures, mimeImage } = require('./signatures-bulletin');
+const { preparerSignatures, signaturePourPDF, mimeImage } = require('./signatures-bulletin');
 const P = require('./paiements');
 const Abonnement = require('./abonnements');
 const Tarif = require('./tarifs-effectif');
@@ -1256,10 +1256,19 @@ app.get('/api/fusion/pdf', auth, staffOnly, async (req, res) => {
   if (!fusion) return res.status(404).json({ error: 'Aucune classe trouvée' });
   if (!fusion.classement.length) return res.status(400).json({ error: 'Aucune moyenne à imprimer pour ces classes et cette source' });
   try {
-    const buffer = await genererFusionPDF(fusion, { proclamation: presentation === 'examen-blanc' });
+    let chef = null;
+    if (fusion.examen || presentation === 'examen-blanc') {
+      const [pret] = await preparerSignatures([{
+        chef: chefPourEtablissement(db, selection.ecoleId, fusion.etablissement)
+      }]);
+      chef = await signaturePourPDF(pret.chef);
+    }
+    const buffer = await genererFusionPDF(fusion, { proclamation: presentation === 'examen-blanc', chef });
     const niveau = (fusion.classes[0].niveau || fusion.classes[0].nom || 'classes')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40);
-    const nom = `${presentation === 'examen-blanc' ? 'proclamation-examen-blanc' : 'resultats-fusionnes'}-${niveau}.pdf`;
+    const prefixe = presentation === 'examen-blanc' ? 'proclamation-examen-blanc'
+      : fusion.examen ? 'releve-fusion-examen-blanc' : 'resultats-fusionnes';
+    const nom = `${prefixe}-${niveau}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${nom}"`);
     res.setHeader('Cache-Control', 'private, no-store');
@@ -2294,7 +2303,7 @@ app.get('/print/classe/:classeId', auth, staffOnly, (req, res, next) => {
   preparerSignatures(bulletins).then(prets => res.send(renderBulletinBatch(prets, periode))).catch(next);
 });
 
-app.get('/print/examen/:examenId', auth, staffOnly, (req, res) => {
+app.get('/print/examen/:examenId', auth, staffOnly, async (req, res, next) => {
   const ecoleId = ecoleOf(req, res); if (!ecoleId) return;
   const classeId = Number(req.query.classe_id);
   if (!classeId) return res.status(400).send('Classe manquante');
@@ -2303,7 +2312,13 @@ app.get('/print/examen/:examenId', auth, staffOnly, (req, res) => {
   if (!examen) return res.status(404).send('Examen introuvable');
   const promo = computeClasse(db, ecoleId, { classe_id: classeId, examen_id: examen.id });
   if (!promo) return res.status(404).send('Introuvable');
-  res.send(renderExamen(promo));
+  try {
+    const [pret] = await preparerSignatures([{
+      chef: chefPourEtablissement(db, ecoleId, promo.etablissement)
+    }]);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(renderExamen(promo, pret.chef));
+  } catch (err) { next(err); }
 });
 
 /* ------------------------------------------------------------------ */

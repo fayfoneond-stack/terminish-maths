@@ -318,13 +318,20 @@ td.nom { text-align: left; font-weight: 600; white-space: nowrap; }
 tbody tr:nth-child(even) td { background: #f7faf8; }
 tfoot td { background: #0b3d2e; color: #fff; font-weight: 700; border-color: #0b3d2e; }
 .bad { color: #b91c1c; } .ok { color: #0b6b4a; font-weight: 700; }
+.visa-examen { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin: 14px 0 10px; break-inside: avoid; page-break-inside: avoid; }
+.visa-examen .lieu { color: #52675d; padding-top: 5px; }
+.visa-examen .chef { width: 230px; text-align: center; }
+.visa-examen .role { font-size: 9px; font-weight: 700; color: #0b3d2e; }
+.visa-examen img { display: block; max-width: 150px; max-height: 48px; object-fit: contain; margin: 5px auto 0; }
+.visa-examen .sig-vide { height: 48px; margin: 5px 20px 0; border-bottom: 1px dotted #b9c9c2; }
+.visa-examen .nom { border-top: 1px solid #b9c9c2; margin-top: 3px; padding-top: 3px; font-weight: 700; }
 .foot { display: flex; justify-content: space-between; margin-top: 8px; font-size: 7.6px; color: #8a9c94; }
 .noprint { text-align: center; padding: 8px; }
 .noprint button { background: #0b6b4a; color: #fff; border: 0; padding: 9px 20px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
-@media print { body { background: #fff; } .noprint { display: none; } .page { width: auto; min-height: auto; margin: 0; padding: 0; } }
+@media print { body { background: #fff; } .noprint { display: none; } .page { width: auto; min-height: auto; margin: 0; padding: 0; } thead { display: table-header-group; } tr { break-inside: avoid; page-break-inside: avoid; } }
 `;
 
-function renderExamen(promo) {
+function renderExamen(promo, chef = null) {
   const etab = promo.etablissement;
   const classe = promo.classe;
   const examen = promo.examen;
@@ -345,7 +352,7 @@ function renderExamen(promo) {
     </tr>`).join('');
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
   <title>Relevé ${esc(examen.nom)} — ${esc(classe.nom)}</title><style>${CSS_EXAM}</style></head><body>
-  <div class="noprint"><button onclick="window.print()">🖨️ Imprimer / Enregistrer en PDF</button></div>
+  <div class="noprint"><button onclick="imprimerBulletin()">🖨️ Imprimer / Enregistrer en PDF</button>${avisSignatures([{ chef }])}</div>
   <div class="page">
     <div class="head">
       ${(etab.logo_url || etab.logo) ? `<img src="${etab.logo_url || etab.logo}" alt="logo">` : `<div class="ph">${esc((etab.nom || 'E').slice(0, 1))}</div>`}
@@ -360,9 +367,19 @@ function renderExamen(promo) {
       <tbody>${lignes}</tbody>
       <tfoot><tr><td colspan="3" style="text-align:right">MOYENNE DE LA CLASSE</td><td colspan="${matieres.length}"></td><td colspan="2"></td><td>${fmt(promo.stats.moyenne)}</td><td>${promo.stats.taux_reussite ?? 0} % ≥ 10</td></tr></tfoot>
     </table>
+    <div class="visa-examen">
+      <div class="lieu">Fait à ${esc(etab.ville || '________________')}, le ${dateFr(new Date())}</div>
+      <div class="chef">
+        <div class="role">${esc(chef?.titre || etab.chef_titre || "Le Chef d'Établissement")}</div>
+        ${chef?.signature
+          ? `<img src="${esc(chef.signature)}" alt="Signature du chef d'établissement">`
+          : '<div class="sig-vide"></div>'}
+        <div class="nom">${esc(chef?.nom || etab.chef_nom || '____________________')}</div>
+      </div>
+    </div>
     <div class="foot"><span>Relevé généré le ${dateFr(new Date())} · ${esc(etab.nom)}</span><span>Terminish École — Plateforme de gestion scolaire</span></div>
   </div>
-  </body></html>`;
+  ${SCRIPT_IMPRESSION}</body></html>`;
 }
 
 module.exports = { renderBulletin, renderBulletinBatch, renderExamen };

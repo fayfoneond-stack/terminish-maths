@@ -2512,6 +2512,11 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
 
       const direction = S.me.role === 'directeur';
       const compoSeule = q.mode === 'composition' && !examenMode;
+      // Un relevé fusionné réunit les divisions du même cycle et du même niveau.
+      // /api/classes ne renvoie à un enseignant que les classes qui lui sont affectées.
+      const classesNiveau = classe
+        ? (groupesNiveaux(S.classes).find(g => g.classes.some(c => c.id === classe.id))?.classes || [])
+        : [];
       let promo = null;
       if (classe && (examenMode ? q.examen_id : periodeId)) {
         const params = new URLSearchParams({ classe_id: classe.id });
@@ -2547,7 +2552,10 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
           ${promo ? `
             <button class="btn btn-ghost btn-sm" onclick="App.exporterBulletins()">⬇️ CSV</button>
             ${examenMode
-              ? `<button class="btn btn-ghost btn-sm" onclick="App.imprimerExamen(${q.examen_id},${classe.id})">🖨️ Relevé de la classe</button>`
+              ? `<button class="btn btn-ghost btn-sm" onclick="App.imprimerExamen(${examen.id},${classe.id})">🖨️ Relevé de la classe</button>
+                <button class="btn btn-primary btn-sm" onclick="App.imprimerFusionExamen(${examen.id},'${classesNiveau.map(c => c.id).join(',')}')"
+                  title="${classesNiveau.length > 1 ? esc(classesNiveau.map(c => c.nom).join(' · ')) : 'Au moins deux classes du même niveau sont nécessaires'}"
+                  ${classesNiveau.length < 2 ? 'disabled' : ''}>⬇️ Relevé fusionné des classes (PDF)</button>`
               : `<button class="btn ${compoSeule ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="App.imprimerClasse(${classe.id},${periodeId},'${compoSeule ? 'composition' : 'complet'}')">🖨️ ${compoSeule ? 'Bulletins de composition' : 'Imprimer la classe'}</button>`}
             ${direction && !examenMode ? `<button class="btn btn-primary btn-sm" id="btn-publier">${promo.resultats.some(r => r.bulletin && r.bulletin.publie) ? '🔓 Dépublier' : '📢 Publier les bulletins'}</button>` : ''}
           ` : ''}
@@ -2574,6 +2582,12 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
               <div class="sub">${examenMode ? 'Simulation de résultats type examen blanc' : (compoSeule ? 'Bulletins de composition seule (moyennes calculées sur la composition)' : 'Bulletins officiels de la période')} · ${stat.effectif_classe} élève(s) · ${promo.matieres.length} matières</div></div>
           </div>
           ${toolbar}
+          ${examenMode ? `<div class="small muted" style="margin:0 0 14px">
+            ${classesNiveau.length > 1
+              ? `Le relevé fusionné réunit ${classesNiveau.length} classes du niveau ${esc(classe.niveau || classe.nom)} : ${classesNiveau.map(c => esc(c.nom)).join(' · ')}.`
+              : 'La fusion automatique nécessite au moins deux classes du même niveau accessibles à votre compte.'}
+            <button class="btn btn-ghost btn-sm" onclick="App.go('resultats',{classes:'${classesNiveau.map(c => c.id).join(',')}',examen_id:${examen.id}})">Choisir les classes</button>
+          </div>` : ''}
           ${!examenMode && nonNotes ? `<div class="notice warn"><b>${nonNotes} élève(s)</b> n'ont pas encore de moyenne complète. Les bulletins restent imprimables mais seront incomplets.</div>` : ''}
           ${!examenMode && direction && publies > 0 ? `<div class="notice ok"><b>${publies} bulletin(s) publié(s).</b> Les familles y ont accès depuis leur espace personnel.</div>` : ''}
 
@@ -2725,6 +2739,13 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
 
     imprimerExamen(examenId, classeId) {
       window.open(lienServeur(`/print/examen/${examenId}?classe_id=${classeId}`), '_blank');
+    },
+
+    imprimerFusionExamen(examenId, classeIds) {
+      const ids = String(classeIds).split(',').map(Number).filter(Number.isSafeInteger);
+      if (ids.length < 2) return toast('Sélectionnez au moins deux classes du même niveau.', 'err');
+      const params = new URLSearchParams({ examen_id: String(examenId), classe_ids: ids.join(',') });
+      window.open(lienServeur('/api/fusion/pdf?' + params.toString()), '_blank');
     },
 
     async appreciation(eleveId, periodeId) {
@@ -3147,7 +3168,7 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
               <div class="sub">${esc(libelle)} · ${d.classes.length} classe${d.classes.length > 1 ? 's' : ''} · ${st.effectif_total} élève${st.effectif_total > 1 ? 's' : ''}${modeComposition ? ' · composition seule' : ''}</div></div>
             <div class="right">
               <button class="btn btn-ghost btn-sm" onclick="App.exporterFusion()">⬇️ CSV</button>
-              <button class="btn btn-primary btn-sm" onclick="App.exporterFusionPDF()" ${!totalNotes ? 'disabled' : ''}>⬇️ PDF : tableau des matières</button>
+              <button class="btn btn-primary btn-sm" onclick="App.exporterFusionPDF()" ${!totalNotes ? 'disabled' : ''}>⬇️ ${d.examen ? 'Relevé fusionné des classes (PDF)' : 'PDF : tableau des matières'}</button>
               ${S.me.role === 'directeur' && modeComposition && totalNotes
                 ? `<button class="btn btn-ghost btn-sm" onclick="App.exporterFusionPDF('examen-blanc')">🏆 PDF de proclamation (examen blanc)</button>` : ''}
             </div>
@@ -3786,7 +3807,7 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
 
           <div>
             <div class="panel">
-              <div class="panel-head"><div><h2>Logo &amp; signature</h2><div class="sub">Affiché en tête de chaque bulletin</div></div></div>
+              <div class="panel-head"><div><h2>Logo &amp; signature</h2><div class="sub">Logo en en-tête, signature en bas des bulletins et relevés d’examens blancs</div></div></div>
               <div style="display:flex;gap:14px;align-items:center">
                 <div class="logo-preview" id="logo-preview">${logo ? `<img src="${logo}" alt="logo">` : '<span class="muted small">Aucun logo</span>'}</div>
                 <div style="flex:1">
@@ -3800,7 +3821,7 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
               <div class="notice info" style="margin:12px 0 0">Le logo et les informations de l'établissement sont imprimés sur chaque bulletin, y compris lors de l'impression en lot.</div>
 
               <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bord)">
-                ${signatureHtml(sigChefAffichee || null, { id: 'sig-chef', label: "Signature du chef d'établissement (imprimée sur les bulletins)" })}
+                ${signatureHtml(sigChefAffichee || null, { id: 'sig-chef', label: "Signature du chef d'établissement (bulletins et relevés d’examens blancs)" })}
                 ${e.chef_signature && !photoGeree ? '<div class="hint" style="color:#9a3412">Le nom du chef a changé : importez sa nouvelle signature pour éviter de signer au nom de l’ancien chef.</div>' : ''}
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-sig-chef">✍️ Enregistrer la signature du chef</button>
               </div>
