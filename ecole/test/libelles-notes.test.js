@@ -38,6 +38,21 @@ test('Bulletin complet : note de classe, devoir, composition dans cet ordre, san
   assert.equal((lot.match(/<th colspan="2">Notes de classes<\/th>/g) || []).length, 2);
 });
 
+test('La colonne DS reste affichée si seule une matière ultérieure a un devoir', () => {
+  const bulletin = exemple();
+  const source = bulletin.ligne.lignes[0];
+  const sansDS = { ...source, id: 1, matiere_id: 1, nom: 'Français',
+    detail: { devoir1: 8, composition: 14 }, moyenne_classe: 8 };
+  const avecDS = { ...source, id: 2, matiere_id: 2, nom: 'Mathématiques',
+    detail: { devoir1: 10, devoir2: 14, composition: 12 }, moyenne_classe: 12 };
+  bulletin.ligne.lignes = [sansDS, avecDS];
+  bulletin.promo.resultats[0].lignes = [sansDS, avecDS];
+
+  const html = renderBulletin(bulletin);
+  assert.match(html, /<td class="mat">Mathématiques<\/td>\s*<td class="moy warn">10,00<\/td>\s*<td class="moy ok">14,00<\/td>/,
+    'la note de DS de cette matière ne doit pas être masquée par la première matière');
+});
+
 test('Bulletin de composition seule : pas de note de classe ni de devoir', () => {
   const html = renderBulletin(exemple('composition'));
   assert.match(html, /<th>Composition<\/th>/);

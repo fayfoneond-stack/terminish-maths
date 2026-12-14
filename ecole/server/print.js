@@ -144,8 +144,10 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
   const periode = promo.periode;
   const classe = promo.classe;
   const stat = promo.stats;
-  const evals = promo.resultats[0] && promo.resultats[0].lignes[0] ? Object.keys(promo.resultats[0].lignes[0].detail || {}) : [];
-  const hasDevoir2 = evals.includes('devoir2');
+  // Le devoir peut être défini dans certaines matières seulement. Chercher
+  // dans toute la classe, pas dans la première matière du premier élève.
+  const hasDevoir2 = (promo.resultats || []).some(r =>
+    (r.lignes || []).some(l => Object.prototype.hasOwnProperty.call(l.detail || {}, 'devoir2')));
   // Bulletin « composition seule » : on n'imprime que la composition.
   const modeComposition = promo.scope && promo.scope.mode === 'composition';
 
