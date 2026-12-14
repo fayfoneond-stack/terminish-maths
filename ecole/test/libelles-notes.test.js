@@ -38,6 +38,19 @@ test('Bulletin complet : note de classe, devoir, composition dans cet ordre, san
   assert.equal((lot.match(/<th colspan="2">Notes de classes<\/th>/g) || []).length, 2);
 });
 
+test('Le bulletin mentionne séparément l’ancienneté dans l’établissement et la situation scolaire', () => {
+  const bulletin = exemple();
+  bulletin.eleve.anciennete_etablissement = 'ancien';
+  bulletin.eleve.statut_scolaire = 'nouveau';
+  let html = renderBulletin(bulletin);
+  assert.match(html, /Dans l’établissement :<\/span> <span class="v">Ancienne de l’établissement<\/span>/);
+  assert.match(html, /Situation dans le niveau :<\/span> <span class="v">Nouvelle dans ce niveau<\/span>/);
+
+  bulletin.eleve.statut_scolaire = 'doublant';
+  html = renderBulletin(bulletin);
+  assert.match(html, /Situation dans le niveau :<\/span> <span class="v">Doublante<\/span>/);
+});
+
 test('La colonne DS reste affichée si seule une matière ultérieure a un devoir', () => {
   const bulletin = exemple();
   const source = bulletin.ligne.lignes[0];

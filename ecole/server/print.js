@@ -125,6 +125,34 @@ function noteCell(v) {
   return `<td class="moy ${cls}">${fmt(v)}</td>`;
 }
 
+function libelleAncienneteEtablissement(eleve) {
+  const feminine = eleve.sexe === 'F';
+  if (eleve.anciennete_etablissement === 'ancien') {
+    return eleve.sexe === 'M' ? 'Ancien de l’établissement'
+      : feminine ? 'Ancienne de l’établissement' : 'Ancien/Ancienne de l’établissement';
+  }
+  if (eleve.anciennete_etablissement === 'nouveau') {
+    return eleve.sexe === 'M' ? 'Nouveau dans l’établissement'
+      : feminine ? 'Nouvelle dans l’établissement' : 'Nouveau/Nouvelle dans l’établissement';
+  }
+  return '—';
+}
+
+function libelleStatutScolaire(eleve) {
+  const libelles = {
+    nouveau: ['Nouveau dans ce niveau', 'Nouvelle dans ce niveau'],
+    doublant: ['Doublant', 'Doublante'],
+    triplant: ['Triplant', 'Triplante'],
+    quatriplant: ['Quatriplant (ou plus)', 'Quatriplante (ou plus)']
+  };
+  const valeurs = Object.hasOwn(libelles, eleve.statut_scolaire)
+    ? libelles[eleve.statut_scolaire] : null;
+  if (!valeurs) return '—';
+  if (eleve.sexe === 'F') return valeurs[1];
+  if (eleve.sexe === 'M') return valeurs[0];
+  return `${valeurs[0]} / ${valeurs[1]}`;
+}
+
 const RUBRIQUES_CONSEIL_LABELS = [
   ['felicitations', 'Félicitations'],
   ['encouragements', 'Encouragements'],
@@ -222,6 +250,8 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
     <div><span class="k">Effectif de la classe :</span> <span class="v">${stat.effectif_classe}</span></div>
     <div><span class="k">Nombre total d’absences :</span> <span class="v">${esc(totalAbsences)}</span></div>
     <div><span class="k">Professeur titulaire :</span> <span class="v">${esc((principal && principal.nom) || '—')}</span></div>
+    <div><span class="k">Dans l’établissement :</span> <span class="v">${esc(libelleAncienneteEtablissement(eleve))}</span></div>
+    <div><span class="k">Situation dans le niveau :</span> <span class="v">${esc(libelleStatutScolaire(eleve))}</span></div>
   </div>
 
   <table class="notes">
