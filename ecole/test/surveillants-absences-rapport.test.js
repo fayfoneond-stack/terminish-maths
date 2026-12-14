@@ -194,7 +194,7 @@ test('Surveillants : affectations limitées, saisie des absences et aucune lectu
 
     const sauvegarde = await ok('/api/absences/classe', { method: 'PUT', cookie: surveillant, body: {
       classe_id: classeA.id, periode_id: periode.id,
-      absences: [{ eleve_id: eleveA, total_absences: 2 }, { eleve_id: eleveB, total_absences: 0 }]
+      absences: [{ eleve_id: eleveA, total_absences: 2 }, { eleve_id: eleveB, total_absences: '' }]
     } });
     assert.equal(sauvegarde.enregistres, 2);
     assert.deepEqual(base.prepare(`SELECT eleve_id, total FROM absences_periodes
