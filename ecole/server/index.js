@@ -1089,10 +1089,10 @@ app.put('/api/absences/classe', auth, (req, res) => {
     if (!Number.isSafeInteger(eleveId) || !idsRoster.has(eleveId) || vus.has(eleveId))
       return res.status(400).json({ error: 'La liste contient un élève invalide ou en double' });
     if ((typeof brut === 'string' && !brut.trim()) || brut === null || brut === undefined)
-      return res.status(400).json({ error: 'Un total d’absences est requis pour chaque élève saisi' });
+      return res.status(400).json({ error: 'Un total d’heures d’absence est requis pour chaque élève saisi' });
     const total = Number(brut);
     if (!Number.isSafeInteger(total) || total < 0 || total > 10000)
-      return res.status(400).json({ error: 'Le total doit être un nombre entier positif (maximum 10 000)' });
+      return res.status(400).json({ error: 'Le total d’heures doit être un entier positif ou nul (maximum 10 000)' });
     vus.add(eleveId);
     lignes.push({ eleveId, total });
   }

@@ -187,7 +187,7 @@ CREATE TABLE IF NOT EXISTS bulletins (
   UNIQUE(eleve_id, periode_id)
 );
 
--- Un total d'absences est saisi une fois par élève et par période scolaire.
+-- Un total d'heures d'absence est saisi une fois par élève et par période scolaire.
 CREATE TABLE IF NOT EXISTS absences_periodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ecole_id INTEGER NOT NULL REFERENCES etablissements(id) ON DELETE CASCADE,

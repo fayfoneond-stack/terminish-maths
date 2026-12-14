@@ -220,7 +220,7 @@ test('Surveillants : affectations limitées, saisie des absences et aucune lectu
 
     const html = await ok(`/print/bulletin/${eleveA}?periode_id=${periode.id}`, { cookie: direction });
     for (const morceau of ['@page { size: A4 landscape', 'Notes de classes', 'Interro', 'DS', 'Moy. Classe',
-      'Notes Comp.', 'Moy. Trimes.', 'Coef.', 'Moy. Pondérée', 'Nombre total d’absences', '2 absences',
+      'Notes Comp.', 'Moy. Trimes.', 'Coef.', 'Moy. Pondérée', 'Heures d’absence', '2 H',
       'Rubriques du conseil de classe', 'Félicitations', 'Tableau d’honneur', 'Avertissement travail',
       'Décision du conseil', 'Très bon travail et participation régulière.']) {
       assert.ok(html.includes(morceau), `le bulletin complet contient « ${morceau} »`);

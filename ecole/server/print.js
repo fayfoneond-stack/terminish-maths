@@ -199,8 +199,7 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
     </tr>`;
   }).join('');
   const rubriquesSelectionnees = rubriquesConseil(bulletin);
-  const totalAbsences = ligne.absences == null ? 'Non renseigné'
-    : `${ligne.absences} ${ligne.absences === 1 ? 'absence' : 'absences'}`;
+  const totalHeuresAbsence = ligne.absences == null ? 'Non renseigné' : `${ligne.absences} H`;
 
   // En-tête officiel (ministère, tutelle, région, devise de l'école…) :
   // chaque établissement écrit ce qu'il veut dans Réglages → Identité.
@@ -248,7 +247,7 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
     <div><span class="k">Né(e) le :</span> <span class="v">${esc(dateFr(eleve.date_naissance))}</span></div>
     <div><span class="k">À :</span> <span class="v">${esc(eleve.lieu_naissance || '—')}</span></div>
     <div><span class="k">Effectif de la classe :</span> <span class="v">${stat.effectif_classe}</span></div>
-    <div><span class="k">Nombre total d’absences :</span> <span class="v">${esc(totalAbsences)}</span></div>
+    <div><span class="k">Heures d’absence :</span> <span class="v">${esc(totalHeuresAbsence)}</span></div>
     <div><span class="k">Professeur titulaire :</span> <span class="v">${esc((principal && principal.nom) || '—')}</span></div>
     <div><span class="k">Dans l’établissement :</span> <span class="v">${esc(libelleAncienneteEtablissement(eleve))}</span></div>
     <div><span class="k">Situation dans le niveau :</span> <span class="v">${esc(libelleStatutScolaire(eleve))}</span></div>

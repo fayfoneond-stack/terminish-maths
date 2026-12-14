@@ -253,8 +253,8 @@ function computeClasse(db, ecoleId, scope) {
     };
   });
 
-  // Nombre d'absences saisi par le surveillant pour la période. Une absence
-  // non renseignée reste null : le bulletin ne la présente pas comme un zéro.
+  // Nombre d'heures d'absence saisi par le surveillant pour la période. Une
+  // durée non renseignée reste null : le bulletin ne la présente pas comme zéro.
   const absencesDisponibles = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'absences_periodes'").get();
   if (scope.periode_id && absencesDisponibles) {
     const absences = db.prepare(`SELECT eleve_id, total FROM absences_periodes

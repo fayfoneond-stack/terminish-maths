@@ -105,7 +105,7 @@ sur l'écran public de connexion.
 
 ### Surveillant
 - Compte créé et géré par la direction, avec des classes explicitement affectées.
-- Saisie du **nombre total d’absences par élève et par période** (trimestre ou semestre).
+- Saisie du **nombre total d’heures d’absence par élève et par période** (trimestre ou semestre).
 - Navigation limitée à ces classes et à la page Absences : aucun accès aux notes, matières, bulletins ou statistiques.
 
 ### Élève / parent

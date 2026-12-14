@@ -113,7 +113,7 @@
     matieres: ['Matières', 'Disciplines enseignées'],
     enseignants: ['Enseignants', 'Comptes et affectations'],
     surveillants: ['Surveillants', 'Comptes, classes affectées et accès aux absences'],
-    absences: ['Absences', 'Total des absences de chaque élève par période'],
+    absences: ['Absences', 'Heures d’absence de chaque élève par période'],
     'rapport-compositions': ['Rapport des compositions', 'Résultats regroupés par matière et niveaux sélectionnés'],
     saisie: ['Saisie des notes', 'Note de classe, devoir, composition et épreuves blanches'],
     bulletins: ['Bulletins', 'Résultats, appréciations et publication'],
@@ -1952,7 +1952,7 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
       }
       return `<div class="panel">
         <div class="panel-head"><div><h2>${S.me.role === 'surveillant' ? 'Saisie des absences' : 'Absences des élèves'}</h2>
-          <div class="sub">Un total par élève et par période (trimestre ou semestre), pas de pointage journalier.</div></div></div>
+          <div class="sub">Un total d’heures par élève et par période (trimestre ou semestre), pas de pointage journalier.</div></div></div>
         <div class="notice info">${S.me.role === 'surveillant'
           ? 'Votre compte est limité aux absences des classes qui vous sont affectées. Aucune note n’est accessible.'
           : 'La direction peut consulter et corriger les totaux saisis par les surveillants.'}</div>
@@ -1965,16 +1965,16 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
           <div class="small muted" style="margin:4px 0 10px">${esc(grille.classe.nom)} · ${esc(grille.periode.libelle)} · ${grille.eleves.length} élève(s)</div>
           <form id="abs-form">
             <div class="table-wrap"><table class="data">
-              <thead><tr><th>Matricule</th><th>Élève</th><th class="center">Total d’absences pour la période</th><th class="center">État</th></tr></thead>
+              <thead><tr><th>Matricule</th><th>Élève</th><th class="center">Heures d’absence pour la période</th><th class="center">État</th></tr></thead>
               <tbody>${grille.eleves.map(e => `<tr>
                 <td class="small">${esc(e.matricule)}</td>
                 <td><div class="strong">${esc(e.nom)} ${esc(e.prenom)}</div></td>
-                <td class="center"><input type="number" class="abs-total" data-eleve-id="${e.id}" min="0" max="10000" step="1" required inputmode="numeric" aria-label="Total d’absences de ${esc(e.nom)} ${esc(e.prenom)}" value="${e.total_absences == null ? '' : e.total_absences}" style="width:110px;text-align:center"></td>
+                <td class="center"><input type="number" class="abs-total" data-eleve-id="${e.id}" min="0" max="10000" step="1" required inputmode="numeric" aria-label="Heures d’absence de ${esc(e.nom)} ${esc(e.prenom)}" value="${e.total_absences == null ? '' : e.total_absences}" style="width:110px;text-align:center"></td>
                 <td class="center small">${e.total_absences == null ? '<span class="tag or">À renseigner</span>' : `<span class="tag vert">Mis à jour</span>`}</td>
               </tr>`).join('') || '<tr><td colspan="4" class="center muted">Aucun élève dans cette classe.</td></tr>'}</tbody>
             </table></div>
             <div class="toolbar" style="margin-top:12px">
-              <span class="small muted">Saisissez un entier supérieur ou égal à 0 pour chaque élève, y compris ceux sans absence.</span>
+              <span class="small muted">Saisissez le nombre entier d’heures (0 si l’élève n’a pas eu d’absence).</span>
               <div class="spacer"></div><button class="btn btn-primary" type="submit">💾 Enregistrer les totaux</button>
             </div>
           </form>`}
@@ -1997,7 +1997,7 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
           const res = await api('/api/absences/classe', { method: 'PUT', body: {
             classe_id: Number($('#abs-classe').value), periode_id: Number($('#abs-periode').value), absences
           }});
-          toast(`${res.enregistres} total(aux) d’absence(s) enregistré(s)`);
+          toast(`Heures d’absence enregistrées pour ${res.enregistres} élève(s)`);
           renderRoute();
         } catch (err) { toast(err.message, 'err'); }
       };
