@@ -189,7 +189,8 @@ test('Bulletin réel et impression par classe : signatures incorporées, cas cas
   assert.doesNotMatch(b.data, /src="\/media\/signatures\//);
   assert.match(b.data, /LE PROFESSEUR TITULAIRE/i);
   assert.match(b.data, /<button onclick="imprimerBulletin\(\)"/);
-  assert.match(b.data, /min-height: 280mm/); // pied de page éloigné des signatures sur le PDF
+  assert.match(b.data, /@page \{ size: A4 landscape/);
+  assert.match(b.data, /min-height: 196mm/); // la grille complète tient sur un bulletin paysage
   const lot = await appeler(enLot, { cookie: chef });
   assert.equal(lot.status, 200);
   assert.equal((lot.data.match(/function imprimerBulletin/g) || []).length, 1);

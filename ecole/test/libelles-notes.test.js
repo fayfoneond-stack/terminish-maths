@@ -3,13 +3,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { renderBulletin, renderBulletinBatch } = require('../server/print');
 
-// Trois colonnes affichées ; les clés historiques de la base ne bougent pas.
+// Le bulletin regroupe les notes de classe, leurs moyennes et la composition ;
+// les clés historiques de la base ne bougent pas.
 function exemple(mode) {
   const eleve = { id: 1, nom: 'KOUASSI', prenom: 'Exemple', matricule: 'A1', sexe: 'F' };
   const ligne = { eleve, rang: 1, mention: 'Bien', moyenne: 12.67, moyenne_composition: 14,
     total_coef: 1, total_points: 12.67,
     lignes: [{ id: 1, matiere_id: 1, nom: 'Mathématiques', coefficient: 1,
-      detail: { devoir1: 8, devoir2: 11, composition: 14 },
+      detail: { devoir1: 8, devoir2: 11, composition: 14 }, moyenne_classe: 9.5,
       moyenne: 12.67, points: 12.67, rang: 1, appreciation: 'Bien' }] };
   const periode = { libelle: '1er Trimestre', annee_scolaire: '2026-2027' };
   return {
@@ -25,14 +26,16 @@ function exemple(mode) {
 test('Bulletin complet : note de classe, devoir, composition dans cet ordre, sans modifier les valeurs', () => {
   const bulletin = exemple();
   const html = renderBulletin(bulletin);
-  assert.match(html, /<th>Note de classe<\/th><th>Devoir<\/th>\s*<th>Composition<\/th>/);
-  assert.match(html, /<td class="mat">Mathématiques<\/td>\s*<td class="moy bad">8,00<\/td>\s*<td class="moy warn">11,00<\/td>\s*<td class="moy ok">14,00<\/td>/);
+  assert.match(html, /<th colspan="2">Notes de classes<\/th>/);
+  assert.match(html, /<th>Interro<span class="th-sub">Note de classe<\/span><\/th>\s*<th>DS<span class="th-sub">Devoir<\/span><\/th>/);
+  assert.match(html, /<th rowspan="2">Moy\. Classe<\/th>[\s\S]*?<th rowspan="2">Notes Comp\.<\/th>[\s\S]*?<th rowspan="2">Moy\. Trimes\.<\/th>[\s\S]*?<th rowspan="2">Coef\.<\/th>[\s\S]*?<th rowspan="2">Moy\. Pondérée<\/th>/);
+  assert.match(html, /<td class="mat">Mathématiques<\/td>\s*<td class="moy bad">8,00<\/td>\s*<td class="moy warn">11,00<\/td>\s*<td class="moy bad">9,50<\/td>\s*<td class="moy ok">14,00<\/td>/);
   assert.doesNotMatch(html, /<th>Devoir [12]<\/th>/);
   assert.deepEqual(bulletin.ligne.lignes[0].detail,
     { devoir1: 8, devoir2: 11, composition: 14 }, 'aucune note ni clé historique modifiée');
 
   const lot = renderBulletinBatch([bulletin, bulletin], bulletin.promo.periode);
-  assert.equal((lot.match(/<th>Note de classe<\/th><th>Devoir<\/th>/g) || []).length, 2);
+  assert.equal((lot.match(/<th colspan="2">Notes de classes<\/th>/g) || []).length, 2);
 });
 
 test('Bulletin de composition seule : pas de note de classe ni de devoir', () => {

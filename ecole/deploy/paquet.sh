@@ -22,16 +22,18 @@ rouge() { printf '\033[31m✘\033[0m %s\n' "$1"; }
 # ----------------------------------------------------------------- vérifier
 verifier() {
   [ -f "$SORTIE" ] || { rouge "Paquet absent : $SORTIE"; exit 1; }
+  local liste erreurs=0
+  liste="$(unzip -Z1 "$SORTIE")"
   echo "Paquet   : $SORTIE"
   echo "Taille   : $(stat -c%s "$SORTIE") octets"
   echo "sha256   : $(sha256sum "$SORTIE" | cut -d' ' -f1)"
-  echo "Fichiers : $(unzip -Z1 "$SORTIE" | grep -vc '/$')"
+  echo "Fichiers : $(printf '%s\n' "$liste" | awk '!/\/$/ { n++ } END { print n+0 }')"
   echo
   echo "Contrôles :"
   for f in INSTALLATION.txt LIEN-ETERNEL.md README.md DEPLOIEMENT-GRATUIT.md \
            FIREBASE.md STOCKAGE-EXTERNE.md firebase.json \
            server/index.js server/storage.js server/stockage.js server/print.js \
-           public/config.js \
+           server/rapport-compositions.js public/config.js \
            deploy/gratuit/tout.sh deploy/gratuit/service-auto.sh \
            deploy/gratuit/lien-stable.sh deploy/gratuit/demarrer.js \
            deploy/gratuit/firebase.sh server/base.js server/env.js \
@@ -39,18 +41,20 @@ verifier() {
            deploy/alwaysdata/cloudinary.sh \
            HEBERGEMENT.md \
            deploy/vm/installer-vm.sh; do
-    if unzip -Z1 "$SORTIE" | grep -qx "$NOM/$f"; then
+    if grep -Fxq "$NOM/$f" <<< "$liste"; then
       vert "$f"
     else
       rouge "$f  MANQUANT"
+      erreurs=1
     fi
   done
-  if unzip -Z1 "$SORTIE" | grep -qE 'node_modules/|/data/|\.env$|\.db$'; then
+  if grep -qE 'node_modules/|/data/|\.env$|\.db$' <<< "$liste"; then
     rouge "le paquet contient des fichiers interdits (node_modules, data, .env, .db)"
-    exit 1
+    erreurs=1
   else
     vert "aucun fichier interdit (node_modules, data, .env, .db)"
   fi
+  [ "$erreurs" -eq 0 ] || exit 1
 }
 
 if [ "${1:-}" = "--verifier" ]; then verifier; exit 0; fi

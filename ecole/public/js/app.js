@@ -36,6 +36,7 @@
   const ROLE_LABEL = {
     directeur: "Chef d'établissement",
     enseignant: 'Enseignant',
+    surveillant: 'Surveillant',
     eleve: 'Élève / Parent',
     super_admin: 'Super administrateur'
   };
@@ -50,7 +51,14 @@
         { r: 'eleves', i: '👨‍🎓', l: 'Élèves' },
         { r: 'classes', i: '🏫', l: 'Classes' },
         { r: 'matieres', i: '📚', l: 'Matières' },
-        { r: 'enseignants', i: '👩‍🏫', l: 'Enseignants' }
+        { r: 'enseignants', i: '👩‍🏫', l: 'Enseignants' },
+        { r: 'surveillants', i: '🛡️', l: 'Surveillants' }
+      ]},
+      { group: 'Vie scolaire', items: [
+        { r: 'absences', i: '🗓️', l: 'Absences' }
+      ]},
+      { group: 'Rapports', items: [
+        { r: 'rapport-compositions', i: '🧾', l: 'Rapport compositions' }
       ]},
       { group: 'Évaluations', items: [
         { r: 'saisie', i: '✍️', l: 'Saisie des notes' },
@@ -74,7 +82,13 @@
         { r: 'resultats', i: '🏆', l: 'Résultats' },
         { r: 'eleves', i: '👨‍🎓', l: 'Mes élèves' },
         { r: 'bulletins', i: '📄', l: 'Bulletins' },
-        { r: 'examens', i: '🎯', l: 'Examens blancs' }
+        { r: 'examens', i: '🎯', l: 'Examens blancs' },
+        { r: 'rapport-compositions', i: '🧾', l: 'Rapport compositions' }
+      ]}
+    ],
+    surveillant: [
+      { group: 'Vie scolaire', items: [
+        { r: 'absences', i: '🗓️', l: 'Saisie des absences' }
       ]}
     ],
     eleve: [
@@ -98,6 +112,9 @@
     classes: ['Classes', 'Organisation pédagogique et coefficients'],
     matieres: ['Matières', 'Disciplines enseignées'],
     enseignants: ['Enseignants', 'Comptes et affectations'],
+    surveillants: ['Surveillants', 'Comptes, classes affectées et accès aux absences'],
+    absences: ['Absences', 'Total des absences de chaque élève par période'],
+    'rapport-compositions': ['Rapport des compositions', 'Résultats regroupés par matière et niveaux sélectionnés'],
     saisie: ['Saisie des notes', 'Note de classe, devoir, composition et épreuves blanches'],
     bulletins: ['Bulletins', 'Résultats, appréciations et publication'],
     statistiques: ['Statistiques', 'Analyses automatiques des résultats'],
@@ -354,6 +371,7 @@
     if (!S.me) return 'dashboard';
     if (S.me.role === 'super_admin') return 'admin';
     if (S.me.role === 'eleve') return 'espace';
+    if (S.me.role === 'surveillant') return 'absences';
     return 'dashboard';
   }
 
@@ -427,7 +445,9 @@
           <div class="lecture-seule-banner" id="lecture-seule-banner" role="status" hidden>
             <span class="lecture-seule-icone" aria-hidden="true">🔒</span>
             <div class="lecture-seule-texte"><b>Abonnement suspendu — consultation seulement.</b>
-              <span>Vos notes, élèves, résultats et PDF restent accessibles. Les nouvelles modifications sont bloquées.</span>
+              ${role === 'surveillant'
+                ? '<span>Vos classes restent consultables ; la saisie des absences est temporairement bloquée. Vous n’avez aucun accès aux notes.</span>'
+                : '<span>Vos données autorisées par votre profil restent consultables. Les nouvelles modifications sont bloquées.</span>'}
               ${role === 'directeur' ? '<span>Pour réactiver, consultez la page Abonnement.</span>' : '<span>Pour réactiver, contactez la direction de votre établissement.</span>'}
             </div>
             <div class="lecture-seule-actions">
@@ -495,8 +515,9 @@
   }
 
   const ACCESS = {
-    directeur: ['dashboard', 'eleves', 'classes', 'matieres', 'enseignants', 'saisie', 'bulletins', 'statistiques', 'resultats', 'fusion', 'passage', 'examens', 'parametres', 'abonnement'],
-    enseignant: ['dashboard', 'eleves', 'saisie', 'bulletins', 'statistiques', 'resultats', 'fusion', 'examens'],
+    directeur: ['dashboard', 'eleves', 'classes', 'matieres', 'enseignants', 'surveillants', 'absences', 'rapport-compositions', 'saisie', 'bulletins', 'statistiques', 'resultats', 'fusion', 'passage', 'examens', 'parametres', 'abonnement'],
+    enseignant: ['dashboard', 'eleves', 'saisie', 'bulletins', 'statistiques', 'rapport-compositions', 'resultats', 'fusion', 'examens'],
+    surveillant: ['absences'],
     eleve: ['espace'],
     super_admin: ['admin', 'admin-ecoles', 'admin-demandes', 'admin-paiements']
   };
@@ -1800,6 +1821,189 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
     }
   };
 
+  /* ---------------------- SURVEILLANTS & ABSENCES ------------------ */
+  function surveillantClassesHtml(surveillant = {}) {
+    const selection = new Set((surveillant.classes || []).map(c => Number(c.id)));
+    if (!S.classes.length) return '<div class="notice warn">Créez d’abord une classe avant d’affecter un surveillant.</div>';
+    return `<div class="chips">${S.classes.map(c => `
+      <label class="chip" style="cursor:pointer"><input type="checkbox" class="surv-classe" data-classe="${c.id}" ${selection.has(c.id) ? 'checked' : ''}>
+        ${esc(c.nom)} <span class="muted">(${esc(c.niveau || c.cycle)})</span></label>`).join('')}
+      </div><div class="hint">Le compte ne reçoit que l’accès à la saisie des absences pour les classes cochées.</div>`;
+  }
+  function collecterClassesSurveillant(root) {
+    return $$('.surv-classe:checked', root).map(cb => Number(cb.dataset.classe));
+  }
+  function surveillantFormHtml(s = {}) {
+    return `
+      <div class="grid2">
+        <div class="field"><label>Nom complet *</label><input name="nom" required maxlength="120" value="${esc(s.nom || '')}" placeholder="Mme Ama KOUASSI"></div>
+        <div class="field"><label>Téléphone</label><input name="telephone" maxlength="60" value="${esc(s.telephone || '')}" placeholder="+228 ..."></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Email de connexion *</label><input type="email" name="email" required value="${esc(s.email || '')}" ${s.id ? 'readonly style="background:#f6f8f7"' : ''} placeholder="surveillant@ecole.tg"></div>
+        <div class="field"><label>${s.id ? 'Nouveau mot de passe (facultatif)' : 'Mot de passe *'}</label>
+          <input type="password" name="password" ${s.id ? '' : 'required minlength="6"'} autocomplete="new-password" placeholder="${s.id ? 'Laisser vide pour conserver' : '6 caractères minimum'}"></div>
+      </div>
+      <div class="field"><label>Classes affectées *</label>${surveillantClassesHtml(s)}</div>
+      <div class="notice info">Un surveillant peut uniquement saisir les absences par période. Il ne peut pas ouvrir les notes, les bulletins ni les statistiques scolaires.</div>`;
+  }
+
+  V.surveillants = {
+    async render() {
+      const list = await api('/api/surveillants');
+      S.surveillants = list;
+      const actifs = list.filter(s => s.actif).length;
+      return `<div class="panel">
+        <div class="panel-head">
+          <div><h2>Comptes surveillants</h2><div class="sub">${actifs} compte(s) actif(s) · accès limité aux absences</div></div>
+          <div class="right"><button class="btn btn-primary btn-sm" onclick="App.nouveauSurveillant()" ${S.classes.length ? '' : 'disabled'}>➕ Ajouter un surveillant</button></div>
+        </div>
+        ${list.length ? `<div class="table-wrap"><table class="data">
+          <thead><tr><th>Surveillant</th><th>Contact</th><th>Classes affectées</th><th class="center">État</th><th></th></tr></thead>
+          <tbody>${list.map(s => `<tr>
+            <td><div class="strong">${esc(s.nom)}</div><div class="muted small">Dernière connexion : ${s.derniere_connexion ? dateFr(s.derniere_connexion) : 'jamais'}</div></td>
+            <td class="small">${esc(s.email)}${s.telephone ? `<div class="muted">${esc(s.telephone)}</div>` : ''}</td>
+            <td><div class="chips">${s.classes.length ? s.classes.map(c => `<span class="chip">${esc(c.nom)}</span>`).join('') : '<span class="muted small">Aucune classe</span>'}</div></td>
+            <td class="center">${badgeStatut(s.actif ? 'actif' : 'inactif')}</td>
+            <td class="right"><div class="row-actions">
+              <button class="icon-btn" title="Modifier le compte, les classes ou le mot de passe" onclick="App.editerSurveillant(${s.id})">✏️</button>
+              <button class="icon-btn ${s.actif ? 'danger' : ''}" title="${s.actif ? 'Retirer l’accès' : 'Rétablir l’accès'}" onclick="App.changerAccesSurveillant(${s.id},${s.actif ? 0 : 1})">${s.actif ? '🚫' : '✅'}</button>
+            </div></td>
+          </tr>`).join('')}</tbody>
+        </table></div>` : emptyState('🛡️', 'Aucun surveillant enregistré.', S.classes.length
+          ? '<button class="btn btn-primary btn-sm" onclick="App.nouveauSurveillant()">➕ Ajouter un surveillant</button>'
+          : 'Créez d’abord des classes.')}
+        <div class="notice info" style="margin-top:14px"><b>Principe de sécurité :</b> les surveillants ne reçoivent ni notes, ni bulletins, ni accès aux statistiques.</div>
+      </div>`;
+    }
+  };
+
+  Object.assign(window.App, {
+    nouveauSurveillant() {
+      if (!S.classes.length) return toast('Créez d’abord une classe.', 'err');
+      const m = modal({
+        title: 'Ajouter un surveillant',
+        body: `<form id="surv-form">${surveillantFormHtml()}</form>`,
+        footer: `<button class="btn btn-ghost btn-sm" data-close>Annuler</button><button class="btn btn-primary btn-sm" id="save-surv">Créer le compte</button>`
+      });
+      m.root.querySelector('#save-surv').onclick = async () => {
+        const form = m.root.querySelector('#surv-form');
+        if (!form.reportValidity()) return;
+        const classes = collecterClassesSurveillant(m.root);
+        if (!classes.length) return toast('Affectez le surveillant à au moins une classe.', 'err');
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.classes = classes;
+        try {
+          await api('/api/surveillants', { method: 'POST', body: data });
+          toast('Compte surveillant créé — communiquez-lui ses identifiants');
+          m.close(); renderRoute();
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    },
+    editerSurveillant(id) {
+      const s = (S.surveillants || []).find(x => x.id === id);
+      if (!s) return;
+      const m = modal({
+        title: `Modifier ${s.nom}`,
+        body: `<form id="surv-form">${surveillantFormHtml(s)}</form>`,
+        footer: `<button class="btn btn-ghost btn-sm" data-close>Annuler</button><button class="btn btn-primary btn-sm" id="save-surv">Enregistrer</button>`
+      });
+      m.root.querySelector('#save-surv').onclick = async () => {
+        const form = m.root.querySelector('#surv-form');
+        if (!form.reportValidity()) return;
+        const data = Object.fromEntries(new FormData(form).entries());
+        delete data.email;
+        data.classes = collecterClassesSurveillant(m.root);
+        if (!data.classes.length) return toast('Affectez le surveillant à au moins une classe.', 'err');
+        try {
+          await api(`/api/surveillants/${id}`, { method: 'PUT', body: data });
+          toast('Compte surveillant mis à jour');
+          m.close(); renderRoute();
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    },
+    async changerAccesSurveillant(id, actif) {
+      const s = (S.surveillants || []).find(x => x.id === id);
+      const ok = await confirmer(actif
+        ? `Rétablir l’accès de <b>${esc(s?.nom || 'ce surveillant')}</b> ?`
+        : `Retirer l’accès de <b>${esc(s?.nom || 'ce surveillant')}</b> ? Ses sessions seront fermées.`,
+        { titre: actif ? 'Rétablir l’accès' : 'Retirer l’accès', danger: !actif, ok: actif ? 'Rétablir' : 'Retirer' });
+      if (!ok) return;
+      try {
+        await api(`/api/surveillants/${id}`, { method: 'PUT', body: { actif: !!actif } });
+        toast(actif ? 'Accès rétabli' : 'Accès retiré');
+        renderRoute();
+      } catch (e) { toast(e.message, 'err'); }
+    }
+  });
+
+  V.absences = {
+    async render() {
+      await loadRefs();
+      const q = S.query;
+      const classeId = Number(q.classe_id) || (S.classes[0] && S.classes[0].id);
+      const classe = S.classes.find(c => c.id === classeId);
+      const periodes = S.periodes.filter(p => !classe || p.cycle === classe.cycle);
+      const periodeId = Number(q.periode_id) || ((periodes.find(p => p.statut === 'ouverte') || periodes[0] || {}).id);
+      const periode = periodes.find(p => p.id === periodeId);
+      let grille = null;
+      if (classe && periode) {
+        grille = await api(`/api/absences/classe?classe_id=${classe.id}&periode_id=${periode.id}`);
+      }
+      return `<div class="panel">
+        <div class="panel-head"><div><h2>${S.me.role === 'surveillant' ? 'Saisie des absences' : 'Absences des élèves'}</h2>
+          <div class="sub">Un total par élève et par période (trimestre ou semestre), pas de pointage journalier.</div></div></div>
+        <div class="notice info">${S.me.role === 'surveillant'
+          ? 'Votre compte est limité aux absences des classes qui vous sont affectées. Aucune note n’est accessible.'
+          : 'La direction peut consulter et corriger les totaux saisis par les surveillants.'}</div>
+        <div class="toolbar">
+          <div class="field" style="min-width:190px"><label>Classe</label><select id="abs-classe">${optionClasses(classeId, { vide: 'Choisir une classe…' })}</select></div>
+          <div class="field" style="min-width:190px"><label>Période</label><select id="abs-periode">${optionPeriodes(periodeId, classe?.cycle)}</select></div>
+        </div>
+        ${!S.classes.length ? emptyState('🏫', 'Aucune classe n’est affectée à votre compte.')
+          : !grille ? emptyState('🗓️', 'Choisissez une classe et une période.') : `
+          <div class="small muted" style="margin:4px 0 10px">${esc(grille.classe.nom)} · ${esc(grille.periode.libelle)} · ${grille.eleves.length} élève(s)</div>
+          <form id="abs-form">
+            <div class="table-wrap"><table class="data">
+              <thead><tr><th>Matricule</th><th>Élève</th><th class="center">Total d’absences pour la période</th><th class="center">État</th></tr></thead>
+              <tbody>${grille.eleves.map(e => `<tr>
+                <td class="small">${esc(e.matricule)}</td>
+                <td><div class="strong">${esc(e.nom)} ${esc(e.prenom)}</div></td>
+                <td class="center"><input type="number" class="abs-total" data-eleve-id="${e.id}" min="0" max="10000" step="1" required inputmode="numeric" aria-label="Total d’absences de ${esc(e.nom)} ${esc(e.prenom)}" value="${e.total_absences == null ? '' : e.total_absences}" style="width:110px;text-align:center"></td>
+                <td class="center small">${e.total_absences == null ? '<span class="tag or">À renseigner</span>' : `<span class="tag vert">Mis à jour</span>`}</td>
+              </tr>`).join('') || '<tr><td colspan="4" class="center muted">Aucun élève dans cette classe.</td></tr>'}</tbody>
+            </table></div>
+            <div class="toolbar" style="margin-top:12px">
+              <span class="small muted">Saisissez un entier supérieur ou égal à 0 pour chaque élève, y compris ceux sans absence.</span>
+              <div class="spacer"></div><button class="btn btn-primary" type="submit">💾 Enregistrer les totaux</button>
+            </div>
+          </form>`}
+      </div>`;
+    },
+    async mount() {
+      const naviguer = () => App.go('absences', {
+        classe_id: $('#abs-classe')?.value || '', periode_id: $('#abs-periode')?.value || ''
+      });
+      if ($('#abs-classe')) $('#abs-classe').onchange = naviguer;
+      if ($('#abs-periode')) $('#abs-periode').onchange = naviguer;
+      const form = $('#abs-form');
+      if (form) form.onsubmit = async e => {
+        e.preventDefault();
+        if (!form.reportValidity()) return;
+        const absences = $$('.abs-total', form).map(input => ({
+          eleve_id: Number(input.dataset.eleveId), total_absences: Number(input.value)
+        }));
+        try {
+          const res = await api('/api/absences/classe', { method: 'PUT', body: {
+            classe_id: Number($('#abs-classe').value), periode_id: Number($('#abs-periode').value), absences
+          }});
+          toast(`${res.enregistres} total(aux) d’absence(s) enregistré(s)`);
+          renderRoute();
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
+  };
+
   /* ---------------- Signature manuscrite (import d'une photo) ----------------
      Une seule fois : on glisse une photo de la signature, elle est réduite
      puis enregistrée. Elle sera ensuite apposée sur chaque bulletin.
@@ -2741,6 +2945,14 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
       window.open(lienServeur(`/print/examen/${examenId}?classe_id=${classeId}`), '_blank');
     },
 
+    imprimerRapportCompositions(classeIds, periodeId, repartition) {
+      const ids = String(classeIds).split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+      if (!ids.length) return toast('Choisissez au moins une classe.', 'err');
+      const params = new URLSearchParams({ classe_ids: ids.join(','), periode_id: String(periodeId) });
+      if (repartition) params.set('repartition', '1');
+      window.open(lienServeur('/api/rapports/compositions/pdf?' + params.toString()), '_blank');
+    },
+
     imprimerFusionExamen(examenId, classeIds) {
       const ids = String(classeIds).split(',').map(Number).filter(Number.isSafeInteger);
       if (ids.length < 2) return toast('Sélectionnez au moins deux classes du même niveau.', 'err');
@@ -2754,6 +2966,14 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
       if (!r) return;
       const actuelle = (r.bulletin && r.bulletin.appreciation) || '';
       const decision = (r.bulletin && r.bulletin.decision) || (r.moyenne >= 10 ? 'Admis(e)' : 'Doit se rattraper');
+      const rubriquesOptions = [
+        ['felicitations', 'Félicitations'], ['encouragements', 'Encouragements'],
+        ['tableau_honneur', 'Tableau d’honneur'], ['avertissement_travail', 'Avertissement travail'],
+        ['avertissement_conduite', 'Avertissement conduite'], ['blame', 'Blâme']
+      ];
+      let rubriquesSelection = [];
+      try { rubriquesSelection = JSON.parse(r.bulletin?.rubriques_conseil || '[]'); } catch (_) {}
+      if (!Array.isArray(rubriquesSelection)) rubriquesSelection = [];
       const m = modal({
         title: `Appréciation — ${r.eleve.nom} ${r.eleve.prenom}`,
         body: `
@@ -2766,6 +2986,12 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
             <select id="appr-decision">
               ${['Admis(e)', 'Doit se rattraper', 'Redouble', 'Félicitations', 'Encouragements', 'Tableau d’honneur', 'Avertissement travail'].map(d => `<option ${d === decision ? 'selected' : ''}>${d}</option>`).join('')}
             </select>
+          </div>
+          <div class="field"><label>Rubriques du conseil de classe</label>
+            <div class="grid2">${rubriquesOptions.map(([key, label]) => `<label class="chip" style="cursor:pointer">
+              <input type="checkbox" class="appr-rubrique" value="${key}" ${rubriquesSelection.includes(key) ? 'checked' : ''}> ${esc(label)}
+            </label>`).join('')}</div>
+            <div class="hint">Cochez toutes les décisions ou mentions prises par le conseil.</div>
           </div>`,
         footer: `<button class="btn btn-ghost btn-sm" data-close>Annuler</button><button class="btn btn-primary btn-sm" id="save-appr">Enregistrer</button>`
       });
@@ -2773,7 +2999,8 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
         try {
           await api(`/api/bulletins/${eleveId}/${periodeId}`, { method: 'PUT', body: {
             appreciation: m.root.querySelector('#appr-text').value,
-            decision: m.root.querySelector('#appr-decision').value
+            decision: m.root.querySelector('#appr-decision').value,
+            rubriques_conseil: $$('.appr-rubrique:checked', m.root).map(input => input.value)
           }});
           toast('Appréciation enregistrée');
           m.close(); renderRoute();
@@ -3019,6 +3246,104 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
         ...( $('#st-classe') ? { classe_id: $('#st-classe').value } : { vue: 'etab' }),
         periode_id: e.target.value
       });
+    }
+  };
+
+  V['rapport-compositions'] = {
+    async render() {
+      await loadRefs();
+      const q = S.query;
+      const classes = S.classes;
+      const cycles = [...new Set(classes.map(c => c.cycle))];
+      const cycle = cycles.includes(q.cycle) ? q.cycle : (cycles.includes('college') ? 'college' : cycles[0]);
+      const classesCycle = classes.filter(c => c.cycle === cycle);
+      const idsDemandes = q.classes === undefined ? classesCycle.map(c => c.id)
+        : String(q.classes).split(',').map(Number).filter(Number.isSafeInteger);
+      const selection = classesCycle.filter(c => idsDemandes.includes(c.id));
+      const periodes = S.periodes.filter(p => p.cycle === cycle);
+      let periodeId = Number(q.periode_id);
+      if (!periodes.some(p => p.id === periodeId)) {
+        periodeId = (periodes.find(p => p.statut === 'ouverte') || periodes[0] || {}).id;
+      }
+      const repartition = q.repartition === '1';
+      let rapport = null, erreur = null;
+      if (selection.length && periodeId) {
+        const params = new URLSearchParams({
+          classe_ids: selection.map(c => c.id).join(','), periode_id: String(periodeId)
+        });
+        if (repartition) params.set('repartition', '1');
+        try { rapport = await api('/api/rapports/compositions?' + params.toString()); }
+        catch (e) { erreur = e; }
+      }
+      const groupes = groupesNiveaux(classesCycle);
+      return `<div class="panel">
+        <div class="panel-head"><div><h2>Rapport synthétique par matière</h2>
+          <div class="sub">Nombre d’élèves ayant au moins 10/20 en composition, tous niveaux choisis réunis.</div></div>
+          <div class="right">${rapport ? `<button class="btn btn-primary btn-sm" onclick="App.imprimerRapportCompositions('${selection.map(c => c.id).join(',')}',${periodeId},${repartition ? 'true' : 'false'})">🖨️ Imprimer / PDF (une page)</button>` : ''}</div>
+        </div>
+        <div class="toolbar">
+          <div class="field" style="min-width:160px"><label>Cycle</label><select id="rc-cycle">
+            ${cycles.map(c => `<option value="${esc(c)}" ${cycle === c ? 'selected' : ''}>${c === 'college' ? 'Collège' : 'Lycée'}</option>`).join('')}
+          </select></div>
+          <div class="field" style="min-width:200px"><label>Période</label><select id="rc-periode">
+            ${periodes.map(p => `<option value="${p.id}" ${p.id === periodeId ? 'selected' : ''}>${esc(p.libelle)} · ${esc(p.annee_scolaire || '')}</option>`).join('')}
+          </select></div>
+          <label class="chip" style="cursor:pointer"><input type="checkbox" id="rc-repartition" ${repartition ? 'checked' : ''}> Afficher les effectifs pour chaque note entière (1 à 20)</label>
+        </div>
+        <div class="panel" style="box-shadow:none;padding:12px;margin:0 0 12px">
+          <div class="panel-head"><div><h3 style="margin:0">Niveaux et classes à regrouper</h3><div class="sub">Vous pouvez réunir plusieurs niveaux du même cycle, par exemple 6e à 3e.</div></div></div>
+          ${groupes.map(g => `<div style="margin:0 0 10px">
+            <div class="small muted" style="margin-bottom:4px"><b>${esc(g.niveau)}</b> · ${g.classes.length} classe(s)
+              <button class="btn btn-ghost btn-sm rc-groupe" type="button" data-ids="${g.classes.map(c => c.id).join(',')}">Tout cocher / décocher</button></div>
+            <div class="chips">${g.classes.map(c => `<label class="chip" style="cursor:pointer">
+              <input type="checkbox" class="rc-classe" value="${c.id}" ${selection.some(x => x.id === c.id) ? 'checked' : ''}>
+              ${esc(c.nom)} <b>${c.effectif ?? 0}</b></label>`).join('')}</div>
+          </div>`).join('') || '<div class="muted small">Aucune classe pour ce cycle.</div>'}
+          <div class="toolbar" style="margin-bottom:0"><div class="spacer"></div><button class="btn btn-primary btn-sm" id="rc-calculer">Calculer le rapport</button></div>
+        </div>
+        ${erreur ? `<div class="notice err">${esc(erreur.message)}</div>` : ''}
+        ${rapport ? `
+          <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+            <div class="kpi accent"><div class="lbl">Élèves des classes retenues</div><div class="val">${rapport.effectif_total}</div><div class="sub">${rapport.classes.length} classe(s) regroupée(s)</div></div>
+            <div class="kpi"><div class="lbl">Matières</div><div class="val">${rapport.matieres.length}</div><div class="sub">notes de composition</div></div>
+            <div class="kpi"><div class="lbl">Période</div><div class="val" style="font-size:18px">${esc(rapport.periode?.libelle || '')}</div><div class="sub">${esc(rapport.annee_scolaire)}</div></div>
+          </div>
+          <div class="table-wrap"><table class="data" style="${repartition ? 'min-width:1200px;font-size:11px' : ''}">
+            <thead><tr><th>Matière</th><th class="center">Élèves notés</th><th class="center">Ont ≥ 10/20</th><th class="center">Taux</th>
+              ${repartition ? Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<th class="center" title="Note ${n}/20">${n}</th>`).join('') : ''}</tr></thead>
+              <tbody>${rapport.matieres.map(m => `<tr>
+                <td class="strong">${esc(m.nom)}</td><td class="center">${m.effectif_note}</td>
+                <td class="center"><b>${m.reussite}</b></td><td class="center">${m.taux_reussite == null ? '—' : `${m.taux_reussite}%`}</td>
+                ${repartition ? (m.repartition || Array(20).fill(0)).map(n => `<td class="center ${n ? 'strong' : 'muted'}">${n || '·'}</td>`).join('') : ''}
+              </tr>`).join('') || `<tr><td colspan="${repartition ? 24 : 4}" class="center muted">Aucune matière pour cette sélection.</td></tr>`}</tbody>
+            </table></div>
+            ${repartition ? '<div class="small muted" style="margin-top:8px">La ventilation présente la note arrondie à l’entier le plus proche (1 à 20). Les notes 0/20 restent comptées parmi les élèves notés et dans le taux, sans colonne dédiée.</div>' : ''}
+          <div class="small muted" style="margin-top:8px">Seules les compositions effectivement saisies entrent dans le dénominateur du taux. Les élèves sans note ne sont pas comptés comme des échecs.</div>
+        ` : !selection.length ? '<div class="notice warn">Cochez au moins une classe pour produire le rapport.</div>' : '<div class="empty">Choisissez une période et des classes pour afficher le rapport.</div>'}
+      </div>`;
+    },
+    async mount() {
+      const classes = S.classes;
+      const naviguer = (cycle = $('#rc-cycle')?.value, periodeId = $('#rc-periode')?.value,
+        ids = $$('.rc-classe:checked').map(cb => cb.value), repartition = $('#rc-repartition')?.checked) => {
+        App.go('rapport-compositions', { cycle, periode_id: periodeId, classes: ids.join(','), repartition: repartition ? '1' : '0' });
+      };
+      if ($('#rc-cycle')) $('#rc-cycle').onchange = () => {
+        const cycle = $('#rc-cycle').value;
+        const classeCycle = classes.filter(c => c.cycle === cycle);
+        const periode = S.periodes.find(p => p.cycle === cycle && p.statut === 'ouverte') || S.periodes.find(p => p.cycle === cycle);
+        naviguer(cycle, periode?.id || '', classeCycle.map(c => String(c.id)), $('#rc-repartition')?.checked);
+      };
+      if ($('#rc-periode')) $('#rc-periode').onchange = () => naviguer();
+      if ($('#rc-repartition')) $('#rc-repartition').onchange = () => naviguer();
+      $$('.rc-groupe').forEach(btn => btn.onclick = () => {
+        const ids = new Set(btn.dataset.ids.split(','));
+        const boxes = $$('.rc-classe').filter(cb => ids.has(cb.value));
+        const cocher = boxes.some(cb => !cb.checked);
+        boxes.forEach(cb => { cb.checked = cocher; });
+        naviguer();
+      });
+      if ($('#rc-calculer')) $('#rc-calculer').onclick = () => naviguer();
     }
   };
 
@@ -4216,6 +4541,10 @@ KOUASSI;Elom;M;2011-11-02;5ème A;;"></textarea>
                   <div style="border-left:1px solid var(--bord);padding-left:14px">
                     <div class="small muted">Mention</div>
                     <div class="mention" style="display:inline-block;padding:2px 9px;border-radius:999px;background:#e8f5ef;color:#0b6b4a;font-weight:700;font-size:11.5px;margin-top:3px">${esc(p.mention)}</div>
+                  </div>
+                  <div style="border-left:1px solid var(--bord);padding-left:14px">
+                    <div class="small muted">Absences</div>
+                    <div style="font-size:20px;font-weight:800">${p.absences == null ? 'Non renseigné' : p.absences}</div>
                   </div>
                 </div>
                 <div class="table-wrap"><table class="data" style="font-size:12px">

@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
   nom TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   mot_de_passe TEXT NOT NULL,
-  role TEXT NOT NULL,                           -- super_admin | directeur | enseignant | eleve
+  role TEXT NOT NULL,                           -- super_admin | directeur | enseignant | surveillant | eleve
   telephone TEXT,
   actif INTEGER DEFAULT 1,
   cree_le TEXT NOT NULL,
@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS affectations (
   UNIQUE(enseignant_id, classe_id, matiere_id)
 );
 
+-- Les surveillants ne partagent pas les affectations pédagogiques des enseignants.
+CREATE TABLE IF NOT EXISTS surveillants_classes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ecole_id INTEGER NOT NULL REFERENCES etablissements(id) ON DELETE CASCADE,
+  surveillant_id INTEGER NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  classe_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  UNIQUE(surveillant_id, classe_id)
+);
+
 CREATE TABLE IF NOT EXISTS examens (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ecole_id INTEGER NOT NULL REFERENCES etablissements(id) ON DELETE CASCADE,
@@ -172,8 +181,21 @@ CREATE TABLE IF NOT EXISTS bulletins (
   periode_id INTEGER NOT NULL REFERENCES periodes(id) ON DELETE CASCADE,
   appreciation TEXT,
   decision TEXT,
+  rubriques_conseil TEXT,
   publie INTEGER DEFAULT 0,
   publie_le TEXT,
+  UNIQUE(eleve_id, periode_id)
+);
+
+-- Un total d'absences est saisi une fois par élève et par période scolaire.
+CREATE TABLE IF NOT EXISTS absences_periodes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ecole_id INTEGER NOT NULL REFERENCES etablissements(id) ON DELETE CASCADE,
+  eleve_id INTEGER NOT NULL REFERENCES eleves(id) ON DELETE CASCADE,
+  periode_id INTEGER NOT NULL REFERENCES periodes(id) ON DELETE CASCADE,
+  total INTEGER NOT NULL CHECK(total >= 0),
+  saisi_par INTEGER REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  modifie_le TEXT NOT NULL,
   UNIQUE(eleve_id, periode_id)
 );
 
@@ -297,6 +319,8 @@ CREATE INDEX IF NOT EXISTS idx_inscriptions_historiques_classe ON inscriptions_h
 CREATE INDEX IF NOT EXISTS idx_decisions_finales_classe ON decisions_finales(ecole_id, annee_scolaire, classe_origine_id);
 CREATE INDEX IF NOT EXISTS idx_evals_scope ON evaluations(ecole_id, classe_id, periode_id);
 CREATE INDEX IF NOT EXISTS idx_affect_ens ON affectations(enseignant_id);
+CREATE INDEX IF NOT EXISTS idx_surveillants_classes_user ON surveillants_classes(surveillant_id, classe_id);
+CREATE INDEX IF NOT EXISTS idx_absences_periode_classe ON absences_periodes(ecole_id, periode_id, eleve_id);
 `);
 
 /* ------------------------------------------------------------------ */
@@ -365,6 +389,7 @@ ensureColumn('utilisateurs', 'signature_provider', 'TEXT');
 ensureColumn('etablissements', 'chef_signature', 'TEXT');
 ensureColumn('etablissements', 'chef_signature_nom', 'TEXT');
 ensureColumn('classes', 'titulaire_id', 'INTEGER');
+ensureColumn('bulletins', 'rubriques_conseil', 'TEXT');
 // Les bases déjà en service n'avaient qu'une seule année de périodes/examens.
 // On les rattache à l'année actuelle SANS effacer ni réécrire aucune note.
 ensureColumn('periodes', 'annee_scolaire', 'TEXT');

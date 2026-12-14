@@ -19,6 +19,7 @@ const WhatsApp = require('./whatsapp-paiement');
 const { autoriseEnSuspension } = require('./acces-abonnement');
 const { genererRecuPDF } = require('./recu');
 const { genererFusionPDF } = require('./fusion-pdf');
+const { rapportCompositions, genererRapportCompositionsPDF } = require('./rapport-compositions');
 const { analyserListePDF, dateISO, MAX_OCTETS } = require('./liste-pdf');
 const { verifierListe, importerListe } = require('./import-eleves-pdf');
 const { analyserListeFichier } = require('./liste-fichiers');
@@ -559,8 +560,20 @@ function verifierTitulaire(ecoleId, valeur) {
   return u ? u.id : null;
 }
 
-app.get('/api/classes', auth, staffOnly, (req, res) => {
+app.get('/api/classes', auth, (req, res) => {
+  const autorises = ['directeur', 'enseignant', 'surveillant', 'super_admin'];
+  if (!autorises.includes(req.user.role)) return res.status(403).json({ error: 'Accès réservé au personnel' });
   const id = ecoleOf(req, res); if (!id) return;
+  if (req.user.role === 'surveillant') {
+    // Réponse volontairement minimale : le surveillant ne reçoit ni matières,
+    // ni coefficients, ni résultats. Sa seule navigation est la saisie des absences.
+    const classes = db.prepare(`SELECT c.id, c.nom, c.niveau, c.cycle, c.annee
+      FROM surveillants_classes sc JOIN classes c ON c.id = sc.classe_id
+      WHERE sc.ecole_id = ? AND sc.surveillant_id = ? ORDER BY c.cycle DESC, c.niveau, c.nom`)
+      .all(id, req.user.id);
+    return res.json(classes.map(c => ({ ...c, matieres: [], effectif: db.prepare(
+      "SELECT COUNT(*) AS n FROM eleves WHERE classe_id = ? AND statut = 'actif'").get(c.id).n })));
+  }
   let classes = db.prepare('SELECT * FROM classes WHERE ecole_id = ? ORDER BY cycle DESC, niveau, nom').all(id);
   if (req.user.role === 'enseignant') {
     const ids = new Set(db.prepare('SELECT DISTINCT classe_id FROM affectations WHERE enseignant_id = ?').all(req.user.id).map(r => r.classe_id));
@@ -905,6 +918,197 @@ app.get('/api/eleves/:id', auth, staffOnly, (req, res) => {
       moyenne: ligne ? ligne.moyenne : null, rang: ligne ? ligne.rang : null, mention: ligne ? ligne.mention : null };
   });
   res.json({ eleve: el, historique });
+});
+
+/* ------------------------------------------------------------------ */
+/* Surveillants et absences                                            */
+/* ------------------------------------------------------------------ */
+function classesSurveillantValides(ecoleId, classes) {
+  if (!Array.isArray(classes) || !classes.length) return null;
+  const ids = [...new Set(classes.map(Number))];
+  if (ids.some(id => !Number.isSafeInteger(id) || id < 1)) return null;
+  if (ids.some(id => !db.prepare('SELECT 1 FROM classes WHERE id = ? AND ecole_id = ?').get(id, ecoleId))) return null;
+  return ids;
+}
+
+app.get('/api/surveillants', auth, directionOnly, (req, res) => {
+  const id = ecoleOf(req, res); if (!id) return;
+  const users = db.prepare(`SELECT id, nom, email, telephone, actif, derniere_connexion
+    FROM utilisateurs WHERE ecole_id = ? AND role = 'surveillant' ORDER BY nom`).all(id);
+  res.json(users.map(u => ({
+    ...u,
+    classes: db.prepare(`SELECT c.id, c.nom, c.niveau, c.cycle
+      FROM surveillants_classes sc JOIN classes c ON c.id = sc.classe_id
+      WHERE sc.ecole_id = ? AND sc.surveillant_id = ? ORDER BY c.cycle DESC, c.niveau, c.nom`)
+      .all(id, u.id)
+  })));
+});
+app.post('/api/surveillants', auth, directionOnly, (req, res) => {
+  const id = ecoleOf(req, res); if (!id) return;
+  const { nom, email, password, telephone = '', classes } = req.body || {};
+  const nomValide = String(nom || '').trim();
+  const emailValide = String(email || '').trim().toLowerCase();
+  const motDePasse = String(password || '');
+  if (!nomValide || nomValide.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValide))
+    return res.status(400).json({ error: 'Nom et adresse e-mail valides requis' });
+  if (motDePasse.length < 6 || motDePasse.length > 200)
+    return res.status(400).json({ error: 'Le mot de passe doit contenir entre 6 et 200 caractères' });
+  const ids = classesSurveillantValides(id, classes);
+  if (!ids) return res.status(400).json({ error: 'Affectez le surveillant à au moins une classe de cet établissement' });
+  if (db.prepare('SELECT id FROM utilisateurs WHERE email = ?').get(emailValide))
+    return res.status(409).json({ error: 'Cet email est déjà utilisé' });
+  if (suspensionCourante(req)) return refuserEcritureSuspendue(res);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const userId = createUser({ ecole_id: id, nom: nomValide, email: emailValide,
+      password: motDePasse, role: 'surveillant', telephone: String(telephone || '').trim().slice(0, 60) });
+    const affecter = db.prepare('INSERT INTO surveillants_classes (ecole_id, surveillant_id, classe_id) VALUES (?,?,?)');
+    ids.forEach(classeId => affecter.run(id, userId, classeId));
+    db.exec('COMMIT');
+    res.json({ ok: true, id: userId });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    if (String(err.message).includes('UNIQUE')) return res.status(409).json({ error: 'Cet email est déjà utilisé' });
+    throw err;
+  }
+});
+app.put('/api/surveillants/:id', auth, directionOnly, (req, res) => {
+  const id = ecoleOf(req, res); if (!id) return;
+  const user = db.prepare("SELECT * FROM utilisateurs WHERE id = ? AND ecole_id = ? AND role = 'surveillant'")
+    .get(req.params.id, id);
+  if (!user) return res.status(404).json({ error: 'Surveillant introuvable' });
+  const { nom, telephone, actif, password, classes } = req.body || {};
+  const nomValide = nom === undefined ? user.nom : String(nom || '').trim();
+  if (!nomValide || nomValide.length > 120) return res.status(400).json({ error: 'Le nom est requis' });
+  const ids = classes === undefined ? undefined : classesSurveillantValides(id, classes);
+  if (classes !== undefined && !ids) return res.status(400).json({ error: 'Une ou plusieurs classes sont invalides' });
+  const motDePasse = String(password || '');
+  if (motDePasse && (motDePasse.length < 6 || motDePasse.length > 200))
+    return res.status(400).json({ error: 'Le mot de passe doit contenir entre 6 et 200 caractères' });
+  if (suspensionCourante(req)) return refuserEcritureSuspendue(res);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const actifValide = actif === undefined ? user.actif : (actif === true || actif === 1 || actif === '1' ? 1 : 0);
+    db.prepare('UPDATE utilisateurs SET nom = ?, telephone = ?, actif = ? WHERE id = ?')
+      .run(nomValide, telephone === undefined ? user.telephone : String(telephone || '').trim().slice(0, 60), actifValide, user.id);
+    if (motDePasse) db.prepare('UPDATE utilisateurs SET mot_de_passe = ? WHERE id = ?').run(hashPassword(motDePasse), user.id);
+    if (ids !== undefined) {
+      db.prepare('DELETE FROM surveillants_classes WHERE surveillant_id = ?').run(user.id);
+      const affecter = db.prepare('INSERT INTO surveillants_classes (ecole_id, surveillant_id, classe_id) VALUES (?,?,?)');
+      ids.forEach(classeId => affecter.run(id, user.id, classeId));
+    }
+    if (motDePasse || !actifValide) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    db.exec('COMMIT');
+    res.json({ ok: true });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+});
+app.delete('/api/surveillants/:id', auth, directionOnly, (req, res) => {
+  const id = ecoleOf(req, res); if (!id) return;
+  if (suspensionCourante(req)) return refuserEcritureSuspendue(res);
+  const user = db.prepare("SELECT id FROM utilisateurs WHERE id = ? AND ecole_id = ? AND role = 'surveillant'")
+    .get(req.params.id, id);
+  if (!user) return res.status(404).json({ error: 'Surveillant introuvable' });
+  db.prepare('UPDATE utilisateurs SET actif = 0 WHERE id = ?').run(user.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+  res.json({ ok: true });
+});
+
+function verifierDroitAbsences(req, ecoleId, classeId, periodeId) {
+  const classe = db.prepare('SELECT * FROM classes WHERE id = ? AND ecole_id = ?').get(classeId, ecoleId);
+  if (!classe) return { erreur: { status: 404, message: 'Classe introuvable' } };
+  if (req.user.role === 'surveillant') {
+    const affecte = db.prepare(`SELECT 1 FROM surveillants_classes
+      WHERE ecole_id = ? AND surveillant_id = ? AND classe_id = ?`).get(ecoleId, req.user.id, classe.id);
+    if (!affecte) return { erreur: { status: 403, message: 'Cette classe ne vous est pas affectée' } };
+    const annee = db.prepare('SELECT annee_scolaire FROM etablissements WHERE id = ?').get(ecoleId)?.annee_scolaire;
+    const periode = db.prepare('SELECT * FROM periodes WHERE id = ? AND ecole_id = ? AND annee_scolaire = ?')
+      .get(periodeId, ecoleId, annee);
+    if (!periode) return { erreur: { status: 404, message: 'Période introuvable pour l’année scolaire en cours' } };
+    if (periode.cycle !== classe.cycle) return { erreur: { status: 400, message: 'La période ne correspond pas au cycle de la classe' } };
+    return { classe, periode };
+  }
+  if (!['directeur', 'super_admin'].includes(req.user.role))
+    return { erreur: { status: 403, message: 'Saisie des absences réservée à la direction et aux surveillants' } };
+  const periode = db.prepare('SELECT * FROM periodes WHERE id = ? AND ecole_id = ?').get(periodeId, ecoleId);
+  if (!periode) return { erreur: { status: 404, message: 'Période introuvable' } };
+  if (periode.cycle !== classe.cycle) return { erreur: { status: 400, message: 'La période ne correspond pas au cycle de la classe' } };
+  return { classe, periode };
+}
+
+function elevesAbsences(ecoleId, classeId, periode) {
+  const historique = !!db.prepare(`SELECT 1 FROM inscriptions_historiques
+    WHERE ecole_id = ? AND annee_scolaire = ? LIMIT 1`).get(ecoleId, periode.annee_scolaire);
+  const depuis = historique
+    ? `SELECT el.id, el.matricule, el.nom, el.prenom, el.sexe, ap.total AS total_absences
+       FROM inscriptions_historiques h JOIN eleves el ON el.id = h.eleve_id AND el.ecole_id = h.ecole_id
+       LEFT JOIN absences_periodes ap ON ap.eleve_id = el.id AND ap.periode_id = ? AND ap.ecole_id = ?
+       WHERE h.ecole_id = ? AND h.annee_scolaire = ? AND h.classe_id = ? ORDER BY el.nom, el.prenom`
+    : `SELECT el.id, el.matricule, el.nom, el.prenom, el.sexe, ap.total AS total_absences
+       FROM eleves el LEFT JOIN absences_periodes ap ON ap.eleve_id = el.id AND ap.periode_id = ? AND ap.ecole_id = ?
+       WHERE el.ecole_id = ? AND el.classe_id = ? AND el.statut = 'actif' ORDER BY el.nom, el.prenom`;
+  return historique
+    ? db.prepare(depuis).all(periode.id, ecoleId, ecoleId, periode.annee_scolaire, classeId)
+    : db.prepare(depuis).all(periode.id, ecoleId, ecoleId, classeId);
+}
+
+app.get('/api/absences/classe', auth, (req, res) => {
+  const autorises = ['directeur', 'surveillant', 'super_admin'];
+  if (!autorises.includes(req.user.role)) return res.status(403).json({ error: 'Accès réservé à la direction et aux surveillants' });
+  const ecoleId = ecoleOf(req, res); if (!ecoleId) return;
+  const classeId = Number(req.query.classe_id), periodeId = Number(req.query.periode_id);
+  if (!Number.isSafeInteger(classeId) || classeId < 1 || !Number.isSafeInteger(periodeId) || periodeId < 1)
+    return res.status(400).json({ error: 'Classe et période requises' });
+  const scope = verifierDroitAbsences(req, ecoleId, classeId, periodeId);
+  if (scope.erreur) return res.status(scope.erreur.status).json({ error: scope.erreur.message });
+  res.json({ classe: { id: scope.classe.id, nom: scope.classe.nom, niveau: scope.classe.niveau },
+    periode: scope.periode, eleves: elevesAbsences(ecoleId, classeId, scope.periode) });
+});
+app.put('/api/absences/classe', auth, (req, res) => {
+  if (!['directeur', 'surveillant', 'super_admin'].includes(req.user.role))
+    return res.status(403).json({ error: 'Saisie des absences réservée à la direction et aux surveillants' });
+  const ecoleId = ecoleOf(req, res); if (!ecoleId) return;
+  const { classe_id, periode_id, absences } = req.body || {};
+  const classeId = Number(classe_id), periodeId = Number(periode_id);
+  if (!Number.isSafeInteger(classeId) || classeId < 1 || !Number.isSafeInteger(periodeId) || periodeId < 1)
+    return res.status(400).json({ error: 'Classe et période requises' });
+  if (!Array.isArray(absences) || absences.length > 2000)
+    return res.status(400).json({ error: 'La liste des absences est invalide' });
+  const scope = verifierDroitAbsences(req, ecoleId, classeId, periodeId);
+  if (scope.erreur) return res.status(scope.erreur.status).json({ error: scope.erreur.message });
+  if (suspensionCourante(req)) return refuserEcritureSuspendue(res);
+  const roster = elevesAbsences(ecoleId, classeId, scope.periode);
+  const idsRoster = new Set(roster.map(e => Number(e.id)));
+  const vus = new Set();
+  const lignes = [];
+  for (const entree of absences) {
+    const eleveId = Number(entree && entree.eleve_id);
+    const brut = entree && (entree.total_absences ?? entree.total);
+    if (!Number.isSafeInteger(eleveId) || !idsRoster.has(eleveId) || vus.has(eleveId))
+      return res.status(400).json({ error: 'La liste contient un élève invalide ou en double' });
+    if ((typeof brut === 'string' && !brut.trim()) || brut === null || brut === undefined)
+      return res.status(400).json({ error: 'Un total d’absences est requis pour chaque élève saisi' });
+    const total = Number(brut);
+    if (!Number.isSafeInteger(total) || total < 0 || total > 10000)
+      return res.status(400).json({ error: 'Le total doit être un nombre entier positif (maximum 10 000)' });
+    vus.add(eleveId);
+    lignes.push({ eleveId, total });
+  }
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const enregistrer = db.prepare(`INSERT INTO absences_periodes
+      (ecole_id, eleve_id, periode_id, total, saisi_par, modifie_le) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(eleve_id, periode_id) DO UPDATE SET total = excluded.total,
+        saisi_par = excluded.saisi_par, modifie_le = excluded.modifie_le`);
+    lignes.forEach(l => enregistrer.run(ecoleId, l.eleveId, scope.periode.id, l.total, req.user.id, now()));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  res.json({ ok: true, enregistres: lignes.length });
 });
 
 /* ------------------------------------------------------------------ */
@@ -1280,17 +1484,71 @@ app.get('/api/fusion/pdf', auth, staffOnly, async (req, res) => {
   }
 });
 
+function selectionRapportCompositions(req, res) {
+  const selection = lireScopeFusion(req, res);
+  if (!selection) return null;
+  if (!selection.scope.periode_id || selection.scope.examen_id) {
+    res.status(400).json({ error: 'Choisissez une période scolaire pour le rapport des compositions' });
+    return null;
+  }
+  selection.scope.mode = 'composition';
+  return selection;
+}
+
+app.get('/api/rapports/compositions', auth, staffOnly, (req, res) => {
+  const selection = selectionRapportCompositions(req, res); if (!selection) return;
+  const fusion = computeFusion(db, selection.ecoleId, selection.scope);
+  if (!fusion) return res.status(404).json({ error: 'Aucune classe trouvée' });
+  const avecRepartition = req.query.repartition === '1';
+  res.json(rapportCompositions(fusion, { repartition: avecRepartition }));
+});
+app.get('/api/rapports/compositions/pdf', auth, staffOnly, async (req, res) => {
+  const selection = selectionRapportCompositions(req, res); if (!selection) return;
+  const fusion = computeFusion(db, selection.ecoleId, selection.scope);
+  if (!fusion) return res.status(404).json({ error: 'Aucune classe trouvée' });
+  try {
+    const rapport = rapportCompositions(fusion, { repartition: req.query.repartition === '1' });
+    const buffer = await genererRapportCompositionsPDF(rapport);
+    const periode = (fusion.periode?.code || 'periode').toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="rapport-compositions-${periode}.pdf"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  } catch (err) {
+    console.error('PDF rapport compositions :', err);
+    if (!res.headersSent) res.status(500).json({ error: 'Impossible de créer le rapport des compositions' });
+  }
+});
+
+const RUBRIQUES_CONSEIL = [
+  'felicitations', 'encouragements', 'tableau_honneur',
+  'avertissement_travail', 'avertissement_conduite', 'blame'
+];
 app.put('/api/bulletins/:eleveId/:periodeId', auth, directionOnly, (req, res) => {
   const ecoleId = ecoleOf(req, res); if (!ecoleId) return;
   const el = db.prepare('SELECT * FROM eleves WHERE id = ? AND ecole_id = ?').get(req.params.eleveId, ecoleId);
   if (!el) return res.status(404).json({ error: 'Élève introuvable' });
   if (!db.prepare('SELECT 1 FROM periodes WHERE id = ? AND ecole_id = ?').get(req.params.periodeId, ecoleId))
     return res.status(404).json({ error: 'Période introuvable dans cet établissement.' });
-  const { appreciation, decision } = req.body || {};
-  db.prepare(`INSERT INTO bulletins (ecole_id, eleve_id, periode_id, appreciation, decision, publie, publie_le)
-    VALUES (?,?,?,?,?,0,NULL)
-    ON CONFLICT(eleve_id, periode_id) DO UPDATE SET appreciation = excluded.appreciation, decision = excluded.decision`)
-    .run(ecoleId, el.id, req.params.periodeId, appreciation || '', decision || '');
+  const corps = req.body || {};
+  const existant = db.prepare('SELECT * FROM bulletins WHERE eleve_id = ? AND periode_id = ?')
+    .get(el.id, req.params.periodeId) || null;
+  const appreciation = corps.appreciation === undefined ? (existant?.appreciation || '')
+    : String(corps.appreciation || '').slice(0, 5000);
+  const decision = corps.decision === undefined ? (existant?.decision || '')
+    : String(corps.decision || '').trim().slice(0, 250);
+  let rubriques = existant?.rubriques_conseil || '[]';
+  if (corps.rubriques_conseil !== undefined) {
+    if (!Array.isArray(corps.rubriques_conseil)) return res.status(400).json({ error: 'Les rubriques du conseil sont invalides' });
+    rubriques = JSON.stringify([...new Set(corps.rubriques_conseil.map(String))].filter(r => RUBRIQUES_CONSEIL.includes(r)));
+  }
+  db.prepare(`INSERT INTO bulletins
+    (ecole_id, eleve_id, periode_id, appreciation, decision, rubriques_conseil, publie, publie_le)
+    VALUES (?,?,?,?,?,?,0,NULL)
+    ON CONFLICT(eleve_id, periode_id) DO UPDATE SET appreciation = excluded.appreciation,
+      decision = excluded.decision, rubriques_conseil = excluded.rubriques_conseil`)
+    .run(ecoleId, el.id, req.params.periodeId, appreciation, decision, rubriques);
   res.json({ ok: true });
 });
 app.post('/api/bulletins/publier', auth, directionOnly, (req, res) => {
@@ -1600,6 +1858,7 @@ app.get('/api/eleve/espace', auth, roles('eleve'), (req, res) => {
       moyenne: publie && data.ligne ? data.ligne.moyenne : null,
       rang: publie && data.ligne ? data.ligne.rang : null,
       effectif: data.promo.resultats.length,
+      absences: publie && data.ligne ? data.ligne.absences : null,
       mention: publie && data.ligne ? data.ligne.mention : null,
       appreciation: data.bulletin ? data.bulletin.appreciation : null,
       lignes: publie && data.ligne ? data.ligne.lignes : []
@@ -2277,6 +2536,8 @@ app.patch('/api/admin/paiements/:id', auth, roles('super_admin'), (req, res) => 
 /* Pages imprimables (bulletins)                                       */
 /* ------------------------------------------------------------------ */
 app.get('/print/bulletin/:eleveId', auth, (req, res, next) => {
+  if (!['directeur', 'enseignant', 'eleve', 'super_admin'].includes(req.user.role))
+    return res.status(403).send('Accès réservé au personnel ou à l’élève concerné');
   const ecoleId = ecoleOf(req, res); if (!ecoleId) return;
   const periodeId = Number(req.query.periode_id);
   if (!periodeId) return res.status(400).send('Période manquante');
@@ -2288,6 +2549,7 @@ app.get('/print/bulletin/:eleveId', auth, (req, res, next) => {
   if (req.user.role === 'enseignant' && !canAccessClasse(req, data.promo.classe.id)) return res.status(403).send('Accès refusé');
   if (req.user.role === 'eleve' && data.eleve.user_id !== req.user.id) return res.status(403).send('Accès refusé');
   if (req.user.role === 'eleve' && !(data.bulletin && data.bulletin.publie)) return res.status(403).send('Bulletin non encore publié');
+  res.set('Cache-Control', 'private, no-store');
   preparerSignatures([data]).then(([pret]) => res.send(renderBulletin(pret))).catch(next);
 });
 app.get('/print/classe/:classeId', auth, staffOnly, (req, res, next) => {
@@ -2300,6 +2562,7 @@ app.get('/print/classe/:classeId', auth, staffOnly, (req, res, next) => {
   const mode = req.query.mode === 'composition' ? 'composition' : undefined;
   const promo = computeClasse(db, ecoleId, { classe_id: classeId, periode_id: periodeId, ...(mode ? { mode } : {}) });
   const bulletins = promo.resultats.map(r => bulletinData(db, ecoleId, r.eleve.id, periodeId, { mode })).filter(Boolean);
+  res.set('Cache-Control', 'private, no-store');
   preparerSignatures(bulletins).then(prets => res.send(renderBulletinBatch(prets, periode))).catch(next);
 });
 

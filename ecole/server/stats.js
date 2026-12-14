@@ -211,10 +211,15 @@ function computeClasse(db, ecoleId, scope) {
         detail[ev.type] = n && !n.absent ? n.valeur : null;
       });
       const noteComposition = detail.composition != null ? detail.composition : null;
+      const notesDeClasse = notes.filter(n => n.type === 'devoir1' || n.type === 'devoir2').map(n => n.valeur);
+      const moyenneClasse = notesDeClasse.length
+        ? round2(notesDeClasse.reduce((a, b) => a + b, 0) / notesDeClasse.length)
+        : null;
       moyenne = compositionSeule ? noteComposition : moyenneMatiere(notes, formule);
       return {
         matiere_id: m.id, nom: m.nom, groupe: m.groupe, coefficient,
         moyenne: moyenne == null ? null : round2(moyenne),
+        moyenne_classe: moyenneClasse,
         points: moyenne == null ? null : round2(moyenne * coefficient),
         detail, composition: noteComposition,
         appreciation: appreciation(moyenne)
@@ -247,6 +252,18 @@ function computeClasse(db, ecoleId, scope) {
       appreciation: appreciation(moyenne)
     };
   });
+
+  // Nombre d'absences saisi par le surveillant pour la période. Une absence
+  // non renseignée reste null : le bulletin ne la présente pas comme un zéro.
+  const absencesDisponibles = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'absences_periodes'").get();
+  if (scope.periode_id && absencesDisponibles) {
+    const absences = db.prepare(`SELECT eleve_id, total FROM absences_periodes
+      WHERE ecole_id = ? AND periode_id = ?`).all(ecoleId, scope.periode_id);
+    const parEleve = new Map(absences.map(a => [Number(a.eleve_id), Number(a.total)]));
+    resultats.forEach(r => { r.absences = parEleve.has(Number(r.eleve.id)) ? parEleve.get(Number(r.eleve.id)) : null; });
+  } else {
+    resultats.forEach(r => { r.absences = null; });
+  }
 
   // Rangs généraux
   const rangsGen = ranks(resultats.map(r => r.moyenne));

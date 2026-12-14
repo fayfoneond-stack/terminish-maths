@@ -60,12 +60,18 @@ sur l'écran public de connexion.
   et panneau **🔔 Demandes de mot de passe** alimenté par le lien « Mot de passe oublié » de l'écran
   de connexion.
 - Bulletins : calcul automatique, appréciations et décisions, **publication aux familles**, impression
-  individuelle ou de toute la classe, export CSV, et **bulletins de composition seule** (option
-  « Type de bulletin → Composition seule » : moyennes et rangs recalculés sur la composition).
+  individuelle ou de toute la classe, export CSV, et **grille complète en paysage** : Interro et DS sous
+  « Notes de classes », Moy. Classe, Notes Comp., Moy. Trimes., Coef. et Moy. Pondérée, total des absences
+  par période, rubriques du conseil, décision et appréciation. Les absences sont saisies comme un total
+  trimestriel ou semestriel, sans pointage journalier. Les bulletins de composition seule restent disponibles.
+- Surveillants : comptes créés par la direction, affectés à une ou plusieurs classes et limités à la saisie
+  des absences par période ; ils ne peuvent consulter ni modifier les notes, bulletins ou statistiques.
 - Statistiques : par classe, par matière et pour tout l'établissement (moyenne, min/max, médiane, écart-type,
   taux de réussite, histogramme, classements) + **volet composition** : nombre d'élèves ayant la moyenne
   (≥ 10), n'ayant pas la moyenne (< 10), non notés, **répartition « qui a 1, qui a 2, qui a 3… »** et
-  tableau composition par matière.
+  tableau composition par matière. Le **rapport imprimable** regroupe les niveaux et synthétise par matière
+  combien d'élèves ont ≥ 10/20 ; une option ajoute les effectifs de chaque note entière de 1 à 20
+  (notes décimales arrondies au plus proche ; 0/20 compte parmi les notés sans colonne de ventilation).
 - **Fusion de classes** : réunissez plusieurs divisions d'un même niveau (6ème A + B + C) pour obtenir
   **un seul classement** (rangs recalculés sur l'ensemble), la **meilleure et la plus faible note de chaque
   matière** (nom de l'élève + sa classe), la **répartition note par note** par matière (« combien ont 1,
@@ -95,6 +101,12 @@ sur l'écran public de connexion.
   Un indicateur signale les modifications en attente et prévient avant de quitter sans enregistrer.
 - Saisie des épreuves d'examen blanc, avec la même présentation adaptée au téléphone.
 - Consultation des bulletins et statistiques de ses classes, impression.
+- Rapport imprimable des compositions pour les classes autorisées, regroupées par niveau/cycle.
+
+### Surveillant
+- Compte créé et géré par la direction, avec des classes explicitement affectées.
+- Saisie du **nombre total d’absences par élève et par période** (trimestre ou semestre).
+- Navigation limitée à ces classes et à la page Absences : aucun accès aux notes, matières, bulletins ou statistiques.
 
 ### Élève / parent
 - Espace personnel : bulletins **uniquement après publication** par la direction.
@@ -214,6 +226,11 @@ doté de résultats : privilégiez l'archivage.
   - une absence ou une note non saisie est exclue. Les identifiants techniques `devoir1` et `devoir2`
     restent inchangés pour conserver toutes les notes existantes ; seul le nom affiché change ;
 - Moyenne générale : `Σ (moyenne matière × coefficient) ÷ Σ coefficients` (seules les matières évaluées comptent).
+- Dans la grille du bulletin, **Moy. Classe** affiche la moyenne des notes de classe (`devoir1` et `devoir2`
+  lorsqu’elles existent) ; **Moy. Trimes.** et **Moy. Pondérée** reprennent respectivement la moyenne
+  existante et ses points pondérés. Cette présentation n’altère ni les notes ni la formule de calcul.
+- Absences : total entier saisi par élève et par période ; une valeur non saisie reste explicitement
+  « Non renseigné » sur le bulletin (elle n’est pas présentée comme zéro).
 - Rang : classement « compétition » (1, 1, 3…), non classé si aucune moyenne. Il figure sur **chaque
   bulletin** (bloc « Résultats et positionnement » + colonne Rang par matière) et sur les **relevés
   d'examens blancs**.
@@ -396,15 +413,18 @@ ecole/
 
 ### Qui peut voir quoi, qui peut modifier quoi
 
-| | Chef d'établissement | Enseignant | Élève / parent |
-|---|---|---|---|
-| Classes visibles | toutes | seulement celles où il est affecté | la sienne |
-| Matières où il saisit | toutes | **seulement les siennes** (classe + matière) | — |
-| Notes d'un collègue (autre matière) | voit (bulletins) | **ne voit pas la grille, ne peut pas écrire** | — |
-| Bulletins d'une classe | toutes ses classes | ses classes seulement | le sien, si publié |
-| Journal de saisie (qui a modifié quoi) | **oui** | non | non |
-| Liste des enseignants | oui | non | non |
-| Création d'élèves, classes, matières, périodes | oui | non | non |
+| | Chef d'établissement | Enseignant | Surveillant | Élève / parent |
+|---|---|---|---|---|
+| Classes visibles | toutes | classes affectées | **classes affectées** | la sienne |
+| Matières et saisie des notes | toutes | **seulement les siennes** (classe + matière) | **aucun accès** | — |
+| Notes et statistiques | toutes | classes accessibles | **aucun accès** | résultats publiés du sien |
+| Bulletins imprimables | toutes ses classes | ses classes seulement | **aucun accès** | le sien, si publié |
+| Saisie des absences | oui | non | **oui, par période et pour ses classes** | — |
+| Comptes surveillants et affectations | **gère** | non | non | non |
+| Rapport imprimable des compositions | oui | ses classes | **aucun accès** | non |
+| Journal de saisie (qui a modifié quoi) | **oui** | non | non | non |
+| Liste des enseignants | oui | non | non | non |
+| Création d'élèves, classes, matières, périodes | oui | non | non | non |
 
 Concrètement : un professeur de Physique-Chimie qui ouvre la grille de Mathématiques de la même
 classe reçoit un **403** ; son menu ne propose d'ailleurs que ses propres matières. Le cloisonnement
@@ -415,11 +435,15 @@ une classe). Deux professeurs affectés à la **même** matière peuvent co-sais
 (`notes.saisi_par` + `notes.modifie_le`), visible dans le **journal de saisie** de la page
 « Saisie des notes ».
 
+Les surveillants utilisent une table d'affectation distincte (`surveillants_classes`) et des endpoints
+propres (`/api/absences/classe`). Le serveur refuse toute autre route contenant des notes ou des bulletins,
+y compris l'URL d'impression individuelle.
+
 Autres verrous : une période **clôturée** (`parametres → Périodes`) refuse toute nouvelle saisie aux
 enseignants ; une note ne peut viser qu'un élève de la classe de l'évaluation.
-- Bulletins imprimables : page HTML A4 autonome (`/print/bulletin/:id`, `/print/classe/:id`), impression
-  navigateur ou « Enregistrer au format PDF ». La direction, l'enseignant affecté ou l'élève concerné
-  (si publié) peuvent y accéder.
+- Bulletins imprimables : page HTML A4 **paysage** autonome (`/print/bulletin/:id`, `/print/classe/:id`),
+  impression navigateur ou « Enregistrer au format PDF ». La direction, l'enseignant affecté ou l'élève
+  concerné (si publié) peuvent y accéder ; les surveillants en sont exclus.
 
 ### Bulletin : professeurs et signatures
 
@@ -598,8 +622,9 @@ et le contrôle du tunnel (`502` si le tunnel ne pointe pas sur le même port).
 ### Principales tables
 
 `etablissements`, `utilisateurs`, `sessions`, `classes`, `matieres`, `classe_matieres`, `eleves`,
-`periodes`, `affectations`, `examens`, `epreuves`, `evaluations`, `notes`, `bulletins`, `paiements`,
-`operations_abonnement` (états avant/après, auteur, motif d'annulation), `demandes`, `reglages`
+`periodes`, `affectations`, `surveillants_classes`, `examens`, `epreuves`, `evaluations`, `notes`,
+`absences_periodes`, `bulletins`, `paiements`, `operations_abonnement` (états avant/après, auteur,
+motif d'annulation), `demandes`, `reglages`
 (numéros de réception et éventuelles anciennes clés). Les colonnes de `paiements` pour l’effectif,
 les captures privées et l’état de la notification sont ajoutées automatiquement au démarrage ;
 les anciens paiements ne sont ni réécrits ni supprimés.
@@ -614,7 +639,8 @@ les anciens paiements ne sont ni réécrits ni supprimés.
 | GET | `/api/public/contact` | public (coordonnées de l'éditeur : téléphone, WhatsApp, email, ville) |
 | GET/PUT | `/api/etablissement` | direction |
 | GET/PUT | `/api/periodes` | direction |
-| CRUD | `/api/eleves`, `/api/classes`, `/api/matieres`, `/api/enseignants` | direction (lecture élargie) |
+| CRUD | `/api/eleves`, `/api/classes`, `/api/matieres`, `/api/enseignants`, `/api/surveillants` | direction (lecture élargie) |
+| GET/PUT | `/api/absences/classe?classe_id=…&periode_id=…` | direction ou surveillant affecté (total par élève/période) |
 | POST | `/api/eleves/import` | direction (lignes collées) |
 | POST | `/api/eleves/import-fichier/analyser?nom=liste.docx` | direction (octets PDF/.docx/.xlsx/.csv, lecture seule) |
 | POST | `/api/eleves/import-fichier/verifier`, `/api/eleves/import-fichier/confirmer` | direction (aperçu/confirmation pour tous les formats ; anciennes URL `/import-pdf/...` conservées) |
@@ -628,6 +654,7 @@ les anciens paiements ne sont ni réécrits ni supprimés.
 | PUT/POST | `/api/bulletins/...` | direction |
 | GET | `/api/stats/classe`, `/api/stats/etablissement` (`?mode=composition`) | personnel |
 | GET | `/api/fusion` (`?classe_ids=1,2,3&periode_id=…` ou `&examen_id=…`, `&mode=composition`) | personnel (ses classes pour un enseignant) |
+| GET | `/api/rapports/compositions` et `/api/rapports/compositions/pdf` (`classe_ids`, `periode_id`, `repartition=1`) | personnel, selon ses classes |
 | CRUD | `/api/examens`, `/api/examens/:id/epreuves` | direction |
 | GET | `/api/eleve/espace` | élève |
 | POST | `/api/auth/oubli` | public (e-mail sécurisé pour chef/admin si Gmail prêt ; demande au chef pour enseignant) |

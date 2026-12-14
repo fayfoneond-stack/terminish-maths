@@ -9,29 +9,31 @@ const dateFr = (d) => {
 };
 
 const CSS = `
-@page { size: A4; margin: 8mm; }
+@page { size: A4 landscape; margin: 7mm; }
 * { box-sizing: border-box; }
-body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #10241c; margin: 0; background: #eef2f0; font-size: 10.5px; }
-.page { width: 194mm; min-height: 281mm; margin: 0 auto 6mm; background: #fff; padding: 7mm 8mm; position: relative; page-break-after: always; }
+body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #10241c; margin: 0; background: #eef2f0; font-size: 9.5px; }
+.page { width: 283mm; min-height: 196mm; margin: 0 auto 6mm; background: #fff; padding: 5mm 6mm; position: relative; page-break-after: always; }
 .page:last-child { page-break-after: auto; }
 .head { display: flex; align-items: center; gap: 10px; border-bottom: 2.5px solid #0b6b4a; padding-bottom: 7px; }
-.head .logo { width: 62px; height: 62px; object-fit: contain; flex: 0 0 62px; }
-.head .logo-ph { width: 62px; height: 62px; border-radius: 50%; border: 2px dashed #0b6b4a; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0b6b4a; font-size: 18px; }
+.head .logo { width: 48px; height: 48px; object-fit: contain; flex: 0 0 48px; }
+.head .logo-ph { width: 48px; height: 48px; border-radius: 50%; border: 2px dashed #0b6b4a; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0b6b4a; font-size: 16px; }
 .head .ecole { flex: 1; }
 .head h1 { margin: 0; font-size: 15px; color: #0b3d2e; letter-spacing: .2px; text-transform: uppercase; }
 .head .meta { font-size: 9px; color: #4b6459; margin-top: 2px; line-height: 1.35; }
 .head .ministry { font-size: 8.5px; color: #6b7d74; text-transform: uppercase; letter-spacing: .6px; }
 .badge-annee { text-align: right; font-size: 9px; color: #0b3d2e; }
 .badge-annee strong { display: block; font-size: 12px; }
-.title { text-align: center; margin: 9px 0 7px; }
+.title { text-align: center; margin: 5px 0 5px; }
 .title h2 { margin: 0; display: inline-block; background: linear-gradient(90deg, #0b6b4a, #1f9d6b); color: #fff; padding: 5px 26px; border-radius: 999px; font-size: 12.5px; letter-spacing: 1.6px; text-transform: uppercase; }
 .title .sub { font-size: 9px; color: #6b7d74; margin-top: 4px; letter-spacing: .6px; }
-.ident { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; border: 1px solid #d5e2dc; border-radius: 6px; padding: 7px 10px; background: #f7faf8; margin-bottom: 8px; font-size: 9.8px; }
+.ident { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; border: 1px solid #d5e2dc; border-radius: 6px; padding: 5px 8px; background: #f7faf8; margin-bottom: 5px; font-size: 8.5px; }
 .ident span.k { color: #6b7d74; }
 .ident span.v { font-weight: 700; color: #10241c; }
-table.notes { width: 100%; border-collapse: collapse; font-size: 9.2px; }
-table.notes th { background: #0b3d2e; color: #fff; font-weight: 600; padding: 4px 3px; font-size: 8.4px; text-transform: uppercase; letter-spacing: .3px; border: 1px solid #0b3d2e; }
-table.notes td { border: 1px solid #d5e2dc; padding: 3px 4px; text-align: center; }
+table.notes { width: 100%; border-collapse: collapse; font-size: 7.8px; }
+table.notes th { background: #0b3d2e; color: #fff; font-weight: 600; padding: 3px 2px; font-size: 6.8px; text-transform: uppercase; letter-spacing: .15px; border: 1px solid #0b3d2e; }
+table.notes td { border: 1px solid #d5e2dc; padding: 2px 3px; text-align: center; }
+table.notes th .th-sub { display: block; font-size: 6px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: .85; }
+table.notes th[rowspan="2"] { vertical-align: middle; }
 table.notes td.mat { text-align: left; font-weight: 600; }
 table.notes tbody tr:nth-child(even) td { background: #f7faf8; }
 table.notes tfoot td { background: #0b3d2e; color: #fff; font-weight: 700; padding: 4px; border-color: #0b3d2e; }
@@ -46,7 +48,12 @@ table.notes tfoot td { background: #0b3d2e; color: #fff; font-weight: 700; paddi
 .rang-big .n { font-size: 26px; font-weight: 800; color: #0b6b4a; line-height: 1; }
 .rang-big .n small { font-size: 10px; color: #6b7d74; font-weight: 600; }
 .mention { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #e8f5ef; color: #0b6b4a; font-weight: 700; font-size: 10px; border: 1px solid #bfe0d1; }
-.appr { background: #f7faf8; border-left: 3px solid #f0b429; padding: 5px 8px; font-style: italic; color: #334b41; font-size: 9.4px; border-radius: 0 4px 4px 0; min-height: 30px; }
+.appr { background: #f7faf8; border-left: 3px solid #f0b429; padding: 4px 7px; font-style: italic; color: #334b41; font-size: 8.4px; border-radius: 0 4px 4px 0; min-height: 24px; }
+.conseil { margin-top: 5px; padding: 4px 7px; }
+.conseil h3 { margin-bottom: 3px; }
+.conseil-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px 8px; font-size: 7.7px; }
+.conseil-item { border: 1px solid #e3ece8; border-radius: 4px; padding: 2px 4px; display: flex; justify-content: space-between; gap: 4px; }
+.conseil-item b { color: #0b6b4a; }
 table.notes td .prof { font-size: 7.4px; font-weight: 500; color: #6b7d74; font-style: italic; line-height: 1.15; }
 /* Colonne « Signature du professeur » : la signature importée s'affiche, sinon
    la case reste vide pour être signée à la main sur le bulletin imprimé. */
@@ -64,7 +71,7 @@ table.notes td.sigcell img.sig-mat { display: block; margin: 0 auto; max-height:
 .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: .045; font-size: 70px; font-weight: 900; transform: rotate(-28deg); color: #0b3d2e; letter-spacing: 4px; }
 .noprint { text-align: center; padding: 8px; }
 .noprint button { background: #0b6b4a; color: #fff; border: 0; padding: 9px 20px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
-@media print { body { background: #fff; } .noprint { display: none; } .page { margin: 0; width: auto; min-height: 280mm; padding: 0 0 12mm; } .foot { bottom: 0; left: 0; right: 0; } }
+@media print { body { background: #fff; } .noprint { display: none; } .page { margin: 0; width: auto; min-height: 196mm; padding: 0 0 8mm; } .foot { bottom: 0; left: 0; right: 0; } }
 `;
 
 // La photo est incorporée au bulletin par le serveur. Attendre quand même son
@@ -118,6 +125,20 @@ function noteCell(v) {
   return `<td class="moy ${cls}">${fmt(v)}</td>`;
 }
 
+const RUBRIQUES_CONSEIL_LABELS = [
+  ['felicitations', 'Félicitations'],
+  ['encouragements', 'Encouragements'],
+  ['tableau_honneur', 'Tableau d’honneur'],
+  ['avertissement_travail', 'Avertissement travail'],
+  ['avertissement_conduite', 'Avertissement conduite'],
+  ['blame', 'Blâme']
+];
+function rubriquesConseil(bulletin) {
+  const valeur = bulletin && bulletin.rubriques_conseil;
+  if (Array.isArray(valeur)) return new Set(valeur);
+  try { return new Set(JSON.parse(valeur || '[]')); } catch { return new Set(); }
+}
+
 function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, principal = null, chef = null }) {
   const etab = promo.etablissement;
   const periode = promo.periode;
@@ -135,17 +156,21 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
       <td class="mat">${esc(l.nom)}${prof ? `<div class="prof">${esc(prof.nom)}</div>` : ''}</td>
       ${modeComposition ? '' : noteCell(l.detail.devoir1)}
       ${modeComposition ? '' : (hasDevoir2 ? noteCell(l.detail.devoir2) : '<td>—</td>')}
+      ${modeComposition ? '' : noteCell(l.moyenne_classe)}
       ${noteCell(l.detail.composition)}
       ${noteCell(l.moyenne)}
       <td>${l.coefficient}</td>
       <td>${fmt(l.points)}</td>
       <td>${l.rang ?? '—'}</td>
-      <td style="text-align:left;font-size:8.4px">${esc(l.appreciation)}</td>
+      <td style="text-align:left;font-size:7.2px">${esc(l.appreciation)}</td>
       <td class="sigcell">${prof && prof.signature
         ? `<img class="sig-mat" src="${esc(prof.signature)}" alt="signature de ${esc(prof.nom)}">`
         : ''}</td>
     </tr>`;
   }).join('');
+  const rubriquesSelectionnees = rubriquesConseil(bulletin);
+  const totalAbsences = ligne.absences == null ? 'Non renseigné'
+    : `${ligne.absences} ${ligne.absences === 1 ? 'absence' : 'absences'}`;
 
   // En-tête officiel (ministère, tutelle, région, devise de l'école…) :
   // chaque établissement écrit ce qu'il veut dans Réglages → Identité.
@@ -193,29 +218,52 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
     <div><span class="k">Né(e) le :</span> <span class="v">${esc(dateFr(eleve.date_naissance))}</span></div>
     <div><span class="k">À :</span> <span class="v">${esc(eleve.lieu_naissance || '—')}</span></div>
     <div><span class="k">Effectif de la classe :</span> <span class="v">${stat.effectif_classe}</span></div>
+    <div><span class="k">Nombre total d’absences :</span> <span class="v">${esc(totalAbsences)}</span></div>
     <div><span class="k">Professeur titulaire :</span> <span class="v">${esc((principal && principal.nom) || '—')}</span></div>
   </div>
 
   <table class="notes">
     <thead>
+      ${modeComposition ? `
       <tr>
-        <th style="width:27%">Matières</th>
-        ${modeComposition ? '' : '<th>Note de classe</th><th>Devoir</th>'}
-        <th>Composition</th>
-        <th>Moyenne</th><th>Coef.</th><th>Moy. × Coef.</th><th>Rang</th>
-        <th style="width:15%">Appréciation</th>
-        <th class="sigcol">Signature<br><span class="th-sub">du professeur</span></th>
+        <th style="width:24%">Matières</th><th>Composition</th><th>Moy. Trimes.</th>
+        <th>Coef.</th><th>Moy. Pondérée</th><th>Rang</th>
+        <th style="width:15%">Appréciation</th><th class="sigcol">Signature<br><span class="th-sub">du professeur</span></th>
+      </tr>` : `
+      <tr>
+        <th rowspan="2" style="width:18%">Matières</th>
+        <th colspan="2">Notes de classes</th>
+        <th rowspan="2">Moy. Classe</th>
+        <th rowspan="2">Notes Comp.</th>
+        <th rowspan="2">Moy. Trimes.</th>
+        <th rowspan="2">Coef.</th>
+        <th rowspan="2">Moy. Pondérée</th>
+        <th rowspan="2">Rang</th>
+        <th rowspan="2" style="width:13%">Appréciation</th>
+        <th rowspan="2" class="sigcol">Signature<br><span class="th-sub">du professeur</span></th>
       </tr>
+      <tr>
+        <th>Interro<span class="th-sub">Note de classe</span></th>
+        <th>DS<span class="th-sub">Devoir</span></th>
+      </tr>`}
     </thead>
     <tbody>${rows}</tbody>
     <tfoot>
+      ${modeComposition ? `
       <tr>
-        <td colspan="${modeComposition ? 2 : 4}" style="text-align:right">TOTAUX</td>
+        <td colspan="2" style="text-align:right">TOTAUX</td>
         <td>${fmt(ligne.moyenne)}</td>
         <td>${fmt(ligne.total_coef)}</td>
         <td>${fmt(ligne.total_points)}</td>
         <td colspan="3"></td>
-      </tr>
+      </tr>` : `
+      <tr>
+        <td colspan="5" style="text-align:right">TOTAL / MOYENNE GÉNÉRALE</td>
+        <td>${fmt(ligne.moyenne)}</td>
+        <td>${fmt(ligne.total_coef)}</td>
+        <td>${fmt(ligne.total_points)}</td>
+        <td colspan="3"></td>
+      </tr>`}
     </tfoot>
   </table>
 
@@ -244,6 +292,13 @@ function renderBulletin({ promo, ligne, bulletin, eleve, professeurs = {}, princ
         Moyenne de la classe : <strong>${fmt(stat.moyenne)}</strong> · Écart-type : <strong>${fmt(stat.ecart_type)}</strong><br>
         Médiane : <strong>${fmt(stat.mediane)}</strong> · Taux de réussite : <strong>${stat.taux_reussite ?? 0} %</strong>
       </div>
+    </div>
+  </div>
+
+  <div class="card conseil">
+    <h3>Rubriques du conseil de classe</h3>
+    <div class="conseil-list">${RUBRIQUES_CONSEIL_LABELS.map(([cle, libelle]) => `
+      <div class="conseil-item"><span>${esc(libelle)}</span><b>${rubriquesSelectionnees.has(cle) ? '✓' : '—'}</b></div>`).join('')}
     </div>
   </div>
 
