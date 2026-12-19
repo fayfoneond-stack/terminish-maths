@@ -789,7 +789,26 @@ cloisonnée par `ecole_id`.
 
 ---
 
-## 8. À compléter avant la mise en vente
+## 8. Application installable sur Android (PWA)
+
+Le site peut s’installer comme une application sur Android 9 à 13 via Chrome, sans APK ni publication Play Store.
+L’application s’ouvre en plein écran avec son icône Terminish École ; les mises à jour viennent du site.
+
+1. Déployer le site sur son domaine avec **HTTPS** actif (Caddy/Nginx configuré dans `deploy/`).
+2. Ouvrir l’adresse du site dans Chrome sur Android et se connecter.
+3. Toucher **Installer Terminish École** si le bouton apparaît, ou le menu Chrome `⋮` → **Installer l’application** / **Ajouter à l’écran d’accueil**.
+
+Sécurité et fonctionnement hors ligne :
+- les API sont marquées `private, no-store` ; le service worker ne met en cache que les fichiers publics de l’interface (CSS, JavaScript, icônes et manifeste) ;
+- les dossiers élèves, notes, bulletins, sessions, paiements et médias ne sont jamais stockés par la PWA ; Internet est requis pour utiliser l’application ;
+- les cookies de session restent `HttpOnly`, `SameSite` et doivent être `Secure` en production (`COOKIE_SECURE=1`) ; Caddy/Nginx ajoute HTTPS/HSTS et les en-têtes de protection ;
+- si la connexion est perdue, une page hors ligne s’affiche au lieu de conserver des données scolaires sur le téléphone.
+
+Cette PWA fonctionne dans Chrome mobile compatible sur Android 9–13. Elle n’est pas un APK natif et n’apparaît pas dans le Play Store.
+
+---
+
+## 9. À compléter avant la mise en vente
 
 Quelques valeurs sont des exemples, à remplacer par les vôtres :
 

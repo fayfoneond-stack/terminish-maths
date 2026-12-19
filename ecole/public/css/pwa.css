@@ -1,0 +1,25 @@
+.pwa-install-button {
+  position: fixed;
+  z-index: 10000;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 18px;
+  color: #fff;
+  background: #0b6b4a;
+  box-shadow: 0 4px 18px rgb(11 61 46 / 28%);
+  font: 700 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.pwa-install-button:hover { background: #084f38; }
+.pwa-install-button:focus-visible { outline: 3px solid #f0b429; outline-offset: 3px; }
+.pwa-install-button:disabled { opacity: .65; cursor: wait; }
+.pwa-install-button[hidden] { display: none !important; }
+@media (max-width: 520px) {
+  .pwa-install-button {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+}

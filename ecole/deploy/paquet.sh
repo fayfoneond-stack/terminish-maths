@@ -33,7 +33,10 @@ verifier() {
   for f in INSTALLATION.txt LIEN-ETERNEL.md README.md DEPLOIEMENT-GRATUIT.md \
            FIREBASE.md STOCKAGE-EXTERNE.md firebase.json \
            server/index.js server/storage.js server/stockage.js server/print.js \
-           server/rapport-compositions.js public/config.js \
+           server/rapport-compositions.js public/config.js public/manifest.webmanifest \
+           public/sw.js public/offline.html public/js/pwa.js public/css/pwa.css \
+           public/icons/terminish-icon.svg public/icons/icon-192.png \
+           public/icons/icon-512.png public/icons/icon-maskable-512.png \
            deploy/gratuit/tout.sh deploy/gratuit/service-auto.sh \
            deploy/gratuit/lien-stable.sh deploy/gratuit/demarrer.js \
            deploy/gratuit/firebase.sh server/base.js server/env.js \

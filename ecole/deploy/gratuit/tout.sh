@@ -25,7 +25,7 @@ UNITE="$HOME/.config/systemd/user/${NOM}.service"
 JOURNAL="$DATA_DIR/journal-site.log"
 PIDFILE="$DATA_DIR/site.pid"
 NODE_BIN="$(command -v node || true)"
-VERIFIER_SEULEMENT="${1:-}" 
+VERIFIER_SEULEMENT="${1:-}"
 
 vert()  { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 rouge() { printf '  \033[31m✘\033[0m %s\n' "$1"; }

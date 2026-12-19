@@ -35,6 +35,13 @@ const { renderBulletin, renderBulletinBatch, renderExamen } = require('./print')
 const app = express();
 const PORT = process.env.PORT || 3000;
 app.set('trust proxy', true);
+// Les réponses API peuvent contenir des dossiers scolaires privés : elles ne
+// doivent jamais être conservées par le navigateur, un proxy ou une PWA.
+app.use((req, res, next) => {
+  if (req.path === '/api' || req.path.startsWith('/api/'))
+    res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
 app.use(express.json({ limit: '6mb' }));
 
 /**
@@ -2591,7 +2598,10 @@ app.get('/print/examen/:examenId', auth, staffOnly, async (req, res, next) => {
 // Fichiers envoyés sur le disque local (signatures, pièces jointes).
 // Noms de fichiers aléatoires : un lien n'est pas devinable.
 app.use(stockage.PUBLIC_PREFIX, express.static(stockage.MEDIA_DIR, {
-  maxAge: '7d', fallthrough: true, index: false
+  // Les médias comprennent des signatures et des justificatifs : ne pas les
+  // conserver dans le cache du navigateur ou du proxy.
+  maxAge: 0, fallthrough: true, index: false,
+  setHeaders(res) { res.setHeader('Cache-Control', 'private, no-store'); }
 }));
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');

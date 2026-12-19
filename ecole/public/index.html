@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminish École — Gestion scolaire, bulletins et statistiques en ligne</title>
 <meta name="description" content="Plateforme de gestion scolaire pour collèges et lycées : saisie des notes à distance, bulletins trimestriels et semestriels automatiques, statistiques, examens blancs, logo de l'établissement. Multi-établissements.">
+<meta name="theme-color" content="#0b3d2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/css/styles.css?v=statut-scolaire-1">
+<link rel="stylesheet" href="/css/pwa.css?v=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b6b4a'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='%23f0b429' font-family='Georgia'>T</text></svg>">
 </head>
 <body class="landing">
@@ -289,5 +296,6 @@ document.getElementById('lead-form').addEventListener('submit', async (e) => {
   } finally { btn.disabled = false; }
 });
 </script>
+<script src="/js/pwa.js?v=1"></script>
 </body>
 </html>

@@ -181,6 +181,42 @@ Ce dépanneur sans npm lit le `package-lock.json`, télécharge les paquets de p
 depuis le registre officiel, vérifie leur SHA-512 et peut reprendre après une interruption. Il ne
 touche ni `data/` ni `.env` ; attendez le message **« DÉPENDANCES PRÊTES »** avant de redémarrer.
 
+### Mise à jour PWA Android par Git (sans ZIP)
+
+Cette mise à jour ajoute le manifeste, le service worker, les icônes Android et des en-têtes de sécurité.
+Elle ne modifie pas le schéma SQLite ni les dépendances Node. Le dépôt Git est public : le serveur peut récupérer
+le code directement depuis GitHub, sans téléchargement sur votre ordinateur. **Ne supprimez pas `~/app` et ne lancez pas `npm ci`.**
+
+Après connexion SSH à Alwaysdata, collez le bloc ci-dessous. Il sauvegarde la base, récupère uniquement le code
+publié dans la branche de déploiement, puis le copie sans supprimer `data/`, `.env` ni `node_modules/` :
+
+```bash
+set -eu
+cd "$HOME"
+APP="$HOME/app"
+BRANCHE="arena/c4eb5c08-terminish-maths"
+REPO="https://github.com/fayfoneond-stack/terminish-maths.git"
+test -f "$APP/.env"
+test -f "$APP/data/terminish-ecole.db"
+test -d "$APP/node_modules"
+command -v git >/dev/null
+git --version
+(cd "$APP" && npm run backup)
+TMP="$(mktemp -d "$HOME/terminish-git-update.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+git clone --depth 1 --single-branch --branch "$BRANCHE" "$REPO" "$TMP/repo"
+test -f "$TMP/repo/ecole/public/manifest.webmanifest"
+cp -a "$TMP/repo/ecole/." "$APP/"
+test -f "$APP/data/terminish-ecole.db"
+test -f "$APP/.env"
+test -d "$APP/node_modules"
+echo "Code copié ; données, .env et dépendances préservés. Redémarrez le site dans Alwaysdata."
+```
+
+Ensuite, dans **alwaysdata → Web → Sites → votre site → Redémarrer**, redémarrez l’application. Vérifiez
+`https://votre-site.alwaysdata.net/api/health` et `https://votre-site.alwaysdata.net/manifest.webmanifest`.
+Aucune donnée scolaire n'est mise en cache par la PWA ; la connexion Internet reste nécessaire pour les notes et bulletins.
+
 ### 4.5 Déclarer le site (interface web)
 
 **Web → Sites → Ajouter un site**
